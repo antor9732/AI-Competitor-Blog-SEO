@@ -1,0 +1,24 @@
+{
+    "name": "webcartisan/ai-competitor-blog-seo",
+    "description": "AI-powered competitor analysis, SEO content generation, content gap analysis, and similarity auditing for WordPress.",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "authors": [
+        {
+            "name": "AI Competitor Blog SEO Team"
+        }
+    ],
+    "require": {
+        "php": ">=8.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "ACBS\\": "includes/"
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true
+    }
+}
+
