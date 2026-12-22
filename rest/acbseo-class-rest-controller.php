@@ -21,7 +21,7 @@ abstract class ACBS_REST_Controller extends WP_REST_Controller {
 	 * @param string $cap
 	 * @return true|WP_Error
 	 */
-	protected function check_permission( string $cap = ACBS_Permissions::CAP_VIEW_DASHBOARD ): true|WP_Error {
+	protected function check_permission( string $cap = ACBS_Permissions::CAP_VIEW_DASHBOARD ): bool|WP_Error {
 		if ( current_user_can( $cap ) || current_user_can( 'manage_options' ) ) {
 			return true;
 		}

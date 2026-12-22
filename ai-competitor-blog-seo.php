@@ -51,8 +51,37 @@ function deactivate_ai_competitor_blog_seo(): void {
 	ACBS_Deactivator::deactivate();
 }
 
+/**
+ * The code that runs during plugin uninstallation.
+ */
+function uninstall_ai_competitor_blog_seo(): void {
+	global $wpdb;
+
+	$tables = array(
+		$wpdb->prefix . 'acbseo_competitors',
+		$wpdb->prefix . 'acbseo_competitor_content',
+		$wpdb->prefix . 'acbseo_api_logs',
+		$wpdb->prefix . 'acbseo_jobs',
+		$wpdb->prefix . 'acbseo_seo_audits',
+		$wpdb->prefix . 'acbseo_similarity_results',
+	);
+
+	foreach ( $tables as $table ) {
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->query( "DROP TABLE IF EXISTS {$table}" );
+	}
+
+	delete_option( 'acbseo_settings' );
+	delete_option( 'acbseo_db_version' );
+	delete_option( 'acbseo_installed_version' );
+
+	wp_clear_scheduled_hook( 'acbseo_cron_process_jobs' );
+	wp_clear_scheduled_hook( 'acbseo_cron_cleanup_logs' );
+}
+
 register_activation_hook( __FILE__, 'activate_ai_competitor_blog_seo' );
 register_deactivation_hook( __FILE__, 'deactivate_ai_competitor_blog_seo' );
+register_uninstall_hook( __FILE__, 'uninstall_ai_competitor_blog_seo' );
 
 /**
  * Execution of the plugin.
