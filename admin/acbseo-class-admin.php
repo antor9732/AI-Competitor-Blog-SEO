@@ -120,7 +120,7 @@ class ACBS_Admin {
 			array(
 				'restUrl'  => esc_url_raw( rest_url( 'acbs/v1/' ) ),
 				'nonce'    => wp_create_nonce( 'wp_rest' ),
-				'currentTab' => sanitize_text_field( $_GET['page'] ?? 'acbseo-dashboard' ),
+				'currentTab' => sanitize_key( wp_unslash( $_GET['page'] ?? 'acbseo-dashboard' ) ),
 			)
 		);
 	}

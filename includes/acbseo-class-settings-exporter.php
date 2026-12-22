@@ -67,13 +67,9 @@ class ACBS_Settings_Exporter {
 			);
 		}
 
-		$sanitized = ACBS_Settings::sanitize( $new_settings );
-		// Preserve existing API key if not present in backup file.
-		if ( empty( $sanitized['openai_api_key'] ) ) {
-			$sanitized['openai_api_key'] = (string) ACBS_Settings::get( 'openai_api_key', '' );
-		}
-
-		ACBS_Settings::update( $sanitized );
+		// A backup never carries the API key, so the saved one is kept.
+		unset( $new_settings['openai_api_key'] );
+		ACBS_Settings::update( $new_settings );
 
 		return array(
 			'success' => true,

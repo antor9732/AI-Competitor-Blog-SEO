@@ -56,7 +56,8 @@ class ACBS_Content_Fetcher {
 			);
 		}
 
-		$response = wp_remote_get(
+		// wp_safe_remote_get also validates every redirect target.
+		$response = wp_safe_remote_get(
 			$url,
 			array(
 				'timeout'     => self::HTTP_TIMEOUT,
@@ -105,16 +106,12 @@ class ACBS_Content_Fetcher {
 			return array();
 		}
 
-		// Disable entity processing for XXE security.
-		$previous_entity_loader = libxml_disable_entity_loader( true );
-		$use_errors             = libxml_use_internal_errors( true );
+		// PHP 8 does not load external entities by default; LIBXML_NONET blocks network access.
+		$use_errors = libxml_use_internal_errors( true );
 
 		$xml = simplexml_load_string( $raw_xml, 'SimpleXMLElement', LIBXML_NONET );
 
 		libxml_use_internal_errors( $use_errors );
-		if ( false !== $previous_entity_loader ) {
-			libxml_disable_entity_loader( $previous_entity_loader );
-		}
 
 		if ( ! $xml ) {
 			return array();
@@ -127,7 +124,9 @@ class ACBS_Content_Fetcher {
 			foreach ( $xml->channel->item as $item ) {
 				$title   = sanitize_text_field( (string) $item->title );
 				$link    = esc_url_raw( (string) $item->link );
-				$content = wp_strip_all_tags( (string) ( $item->children( 'content', true )->encoded ?? $item->description ?? '' ) );
+				$module  = $item->children( 'content', true );
+				$full    = $module ? (string) $module->encoded : '';
+				$content = wp_strip_all_tags( '' !== $full ? $full : (string) $item->description );
 				$pub     = ! empty( $item->pubDate ) ? date( 'Y-m-d H:i:s', strtotime( (string) $item->pubDate ) ) : current_time( 'mysql' );
 
 				if ( ! empty( $link ) ) {

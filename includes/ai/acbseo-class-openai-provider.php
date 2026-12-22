@@ -21,8 +21,8 @@ class ACBS_OpenAI_Provider implements ACBS_AI_Provider {
 
 	public function __construct( ?string $api_key = null, ?string $text_model = null, ?string $image_model = null ) {
 		$this->api_key     = $api_key ?? (string) ACBS_Settings::get( 'openai_api_key', '' );
-		$this->text_model  = $text_model ?? (string) ACBS_Settings::get( 'text_model', 'gpt-4o' );
-		$this->image_model = $image_model ?? (string) ACBS_Settings::get( 'image_model', 'dall-e-3' );
+		$this->text_model  = $text_model ?? (string) ACBS_Settings::get( 'text_model', 'gpt-6-luna' );
+		$this->image_model = $image_model ?? (string) ACBS_Settings::get( 'image_model', 'gpt-image-2.6-flare' );
 	}
 
 	/**
@@ -50,7 +50,6 @@ class ACBS_OpenAI_Provider implements ACBS_AI_Provider {
 				array( 'role' => 'system', 'content' => $system ),
 				array( 'role' => 'user', 'content' => $prompt ),
 			),
-			'temperature' => floatval( $request['temperature'] ?? 0.7 ),
 		);
 
 		return $this->http_request( 'https://api.openai.com/v1/chat/completions', $body, 'text_generation' );
@@ -82,7 +81,6 @@ class ACBS_OpenAI_Provider implements ACBS_AI_Provider {
 				array( 'role' => 'system', 'content' => $system . ' Respond strictly with valid JSON.' ),
 				array( 'role' => 'user', 'content' => $prompt ),
 			),
-			'temperature'     => floatval( $request['temperature'] ?? 0.3 ),
 		);
 
 		$res = $this->http_request( 'https://api.openai.com/v1/chat/completions', $body, 'structured_generation' );
@@ -118,18 +116,17 @@ class ACBS_OpenAI_Provider implements ACBS_AI_Provider {
 		$prompt = (string) ( $request['prompt'] ?? 'Professional editorial featured blog header illustration.' );
 
 		$body = array(
-			'model'   => $this->image_model,
-			'prompt'  => $prompt,
-			'n'       => 1,
-			'size'    => (string) ( $request['size'] ?? '1024x1024' ),
-			'quality' => 'standard',
+			'model'  => $this->image_model,
+			'prompt' => $prompt,
+			'n'      => 1,
+			'size'   => (string) ( $request['size'] ?? '1024x1024' ),
 		);
 
 		$start_time = microtime( true );
 		$response   = wp_remote_post(
 			'https://api.openai.com/v1/images/generations',
 			array(
-				'timeout' => 60,
+				'timeout' => 120,
 				'headers' => array(
 					'Authorization' => 'Bearer ' . $this->api_key,
 					'Content-Type'  => 'application/json',
@@ -157,17 +154,35 @@ class ACBS_OpenAI_Provider implements ACBS_AI_Provider {
 			return $this->parse_error_response( $status_code, $data );
 		}
 
-		$image_url = $data['data'][0]['url'] ?? '';
+		// GPT Image models return base64 data; older compatible APIs return a URL.
+		$image_url = (string) ( $data['data'][0]['url'] ?? '' );
+		if ( ! empty( $data['data'][0]['b64_json'] ) ) {
+			$image_url = 'data:image/png;base64,' . $data['data'][0]['b64_json'];
+		}
+		if ( '' === $image_url ) {
+			return array(
+				'success'   => false,
+				'provider'  => 'openai',
+				'model'     => $this->image_model,
+				'code'      => 'acbseo_ai_empty_response',
+				'message'   => 'OpenAI returned no image data.',
+				'retryable' => true,
+			);
+		}
 
-		$cost = ACBS_Pricing_Service::calculate_image_cost( $this->image_model, 1 );
+		$input_tokens  = (int) ( $data['usage']['input_tokens'] ?? 0 );
+		$output_tokens = (int) ( $data['usage']['output_tokens'] ?? 0 );
+		$cost          = $output_tokens > 0
+			? ACBS_Pricing_Service::calculate_image_token_cost( $input_tokens, $output_tokens )
+			: ACBS_Pricing_Service::calculate_image_cost( $this->image_model, 1 );
 
 		return array(
 			'success'        => true,
 			'provider'       => 'openai',
 			'model'          => $this->image_model,
 			'image_url'      => $image_url,
-			'input_tokens'   => 0,
-			'output_tokens'  => 0,
+			'input_tokens'   => $input_tokens,
+			'output_tokens'  => $output_tokens,
 			'estimated_cost' => $cost,
 			'latency_ms'     => $latency,
 		);
@@ -248,6 +263,17 @@ class ACBS_OpenAI_Provider implements ACBS_AI_Provider {
 		$comp_tokens   = intval( $data['usage']['completion_tokens'] ?? 0 );
 
 		$cost = ACBS_Pricing_Service::calculate_text_cost( $this->text_model, $prompt_tokens, $comp_tokens );
+
+		if ( '' === trim( (string) $content ) ) {
+			return array(
+				'success'   => false,
+				'provider'  => 'openai',
+				'model'     => $this->text_model,
+				'code'      => 'acbseo_ai_empty_response',
+				'message'   => 'OpenAI returned an empty response.',
+				'retryable' => true,
+			);
+		}
 
 		return array(
 			'success'        => true,

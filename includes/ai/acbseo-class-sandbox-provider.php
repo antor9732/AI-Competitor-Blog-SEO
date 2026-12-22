@@ -23,7 +23,7 @@ class ACBS_Sandbox_Provider implements ACBS_AI_Provider {
 	 */
 	public function generate_text( array $request ): array {
 		$start_time = microtime( true );
-		$prompt     = (string) ( $request['prompt'] ?? $request['topic'] ?? 'WordPress SEO Strategy' );
+		$prompt     = (string) ( $request['topic'] ?? $request['prompt'] ?? 'WordPress SEO Strategy' );
 
 		// Simulate slight realistic processing latency.
 		usleep( 50000 ); // 50ms
@@ -151,6 +151,20 @@ class ACBS_Sandbox_Provider implements ACBS_AI_Provider {
 	public function generate_image( array $request ): array {
 		$prompt = (string) ( $request['prompt'] ?? 'AI Blog Featured Image' );
 
+		// A real PNG gives WordPress proper thumbnails and dimensions.
+		if ( function_exists( 'imagecreatetruecolor' ) ) {
+			$png = $this->build_sample_png();
+
+			return array(
+				'success'        => true,
+				'provider'       => 'sandbox',
+				'model'          => 'sandbox-image',
+				'image_url'      => $png,
+				'data_uri'       => $png,
+				'estimated_cost' => 0.00,
+			);
+		}
+
 		// Generate SVG Data URI for instantaneous, high quality offline sandbox rendering.
 		$bg_color  = '#1e293b';
 		$accent    = '#3b82f6';
@@ -167,6 +181,26 @@ class ACBS_Sandbox_Provider implements ACBS_AI_Provider {
 			'data_uri'       => $data_uri,
 			'estimated_cost' => 0.00,
 		);
+	}
+
+	/**
+	 * Simple 1200x630 placeholder image.
+	 */
+	private function build_sample_png(): string {
+		$label = imagecreatetruecolor( 300, 158 );
+		imagefill( $label, 0, 0, (int) imagecolorallocate( $label, 30, 41, 59 ) );
+		imagefilledellipse( $label, 150, 79, 120, 120, (int) imagecolorallocate( $label, 37, 55, 90 ) );
+		$text = 'Sandbox AI Featured Image';
+		imagestring( $label, 5, (int) ( ( 300 - imagefontwidth( 5 ) * strlen( $text ) ) / 2 ), 71, $text, (int) imagecolorallocate( $label, 255, 255, 255 ) );
+
+		$image = imagecreatetruecolor( 1200, 630 );
+		imagecopyresampled( $image, $label, 0, 0, 0, 0, 1200, 630, 300, 158 );
+
+		ob_start();
+		imagepng( $image );
+		$bytes = (string) ob_get_clean();
+
+		return 'data:image/png;base64,' . base64_encode( $bytes );
 	}
 
 	/**

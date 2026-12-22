@@ -42,8 +42,9 @@ class ACBS_Similarity_Checker {
 			"SELECT c.id as content_id, c.competitor_id, c.url, c.title, c.content, comp.domain, comp.name 
 			 FROM {$tbl_content} c 
 			 JOIN {$tbl_comp} comp ON c.competitor_id = comp.id 
-			 WHERE c.content != '' 
-			 LIMIT 100",
+			 WHERE c.content != '' AND comp.status != 'removed'
+			 ORDER BY c.id DESC
+			 LIMIT 300",
 			ARRAY_A
 		);
 
@@ -138,8 +139,8 @@ class ACBS_Similarity_Checker {
 	 * @return array<string, bool>
 	 */
 	private static function generate_ngrams( string $text, int $n = 3 ): array {
-		$clean  = strtolower( preg_replace( '/[^\w\s]/u', '', wp_strip_all_tags( $text ) ) );
-		$words  = preg_split( '/\s+/', trim( $clean ), -1, PREG_SPLIT_NO_EMPTY );
+		$clean  = mb_strtolower( (string) preg_replace( '/[^\p{L}\p{M}\p{N}\s]/u', '', wp_strip_all_tags( $text ) ) );
+		$words  = preg_split( '/\s+/u', trim( $clean ), -1, PREG_SPLIT_NO_EMPTY );
 
 		if ( ! is_array( $words ) || count( $words ) < $n ) {
 			return array();

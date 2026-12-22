@@ -53,6 +53,10 @@ $mode = ACBS_Settings::get( 'ai_mode', 'sandbox' );
 			<div class="acbseo-metric-label">Estimated AI Cost</div>
 			<div class="acbseo-metric-val" id="val-total-cost">$0.00</div>
 		</div>
+		<div class="acbseo-card-metric">
+			<div class="acbseo-metric-label">Average Similarity</div>
+			<div class="acbseo-metric-val" id="val-avg-sim">0%</div>
+		</div>
 	</div>
 
 	<div class="acbseo-card">

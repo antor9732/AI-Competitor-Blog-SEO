@@ -56,8 +56,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 			<div>
 				<h3>Audit Summary</h3>
+				<ul id="seo-checks"></ul>
+				<p><strong>Similarity to competitor content:</strong> <span id="seo-similarity">-</span></p>
 				<p style="color:var(--acbseo-text-muted);">Deterministic checklist across search intent, topic coverage, title/meta tags, headings, keyword density, internal links, and Jaccard n-gram similarity against competitor content.</p>
-				<div class="acbseo-badge acbseo-badge-sandbox">Analysis complete</div>
 			</div>
 		</div>
 	</div>

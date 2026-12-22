@@ -3,7 +3,7 @@
  * Plugin Name:       AI Competitor Blog SEO
  * Plugin URI:        https://example.com/ai-competitor-blog-seo
  * Description:       AI-assisted competitor intelligence, content-gap discovery, SEO analysis, similarity auditing, and AI blog generation.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Author:            MD. Mahmudul Hasan
  * Author URI:        https://profiles.wordpress.org/mahmudul47/
  * License:           GPL-2.0-or-later
@@ -23,8 +23,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Plugin constants.
-define( 'ACBS_VERSION', '1.0.0' );
-define( 'ACBS_DB_VERSION', '1.0.0' );
+define( 'ACBS_VERSION', '1.1.0' );
+define( 'ACBS_DB_VERSION', '1.1.0' );
 define( 'ACBS_FILE', __FILE__ );
 define( 'ACBS_PATH', plugin_dir_path( __FILE__ ) );
 define( 'ACBS_URL', plugin_dir_url( __FILE__ ) );
@@ -57,6 +57,19 @@ function deactivate_ai_competitor_blog_seo(): void {
 function uninstall_ai_competitor_blog_seo(): void {
 	global $wpdb;
 
+	wp_clear_scheduled_hook( 'acbseo_cron_process_jobs' );
+	wp_clear_scheduled_hook( 'acbseo_cron_cleanup_logs' );
+
+	// Keep user data unless the admin explicitly opted in to delete it.
+	$settings = get_option( 'acbseo_settings', array() );
+	if ( empty( $settings['delete_data_on_uninstall'] ) ) {
+		return;
+	}
+
+	require_once ACBS_PATH . 'includes/acbseo-class-permissions.php';
+	ACBS_Permissions::remove_capabilities();
+	delete_option( 'acbseo_spawn_secret' );
+
 	$tables = array(
 		$wpdb->prefix . 'acbseo_competitors',
 		$wpdb->prefix . 'acbseo_competitor_content',
@@ -74,9 +87,6 @@ function uninstall_ai_competitor_blog_seo(): void {
 	delete_option( 'acbseo_settings' );
 	delete_option( 'acbseo_db_version' );
 	delete_option( 'acbseo_installed_version' );
-
-	wp_clear_scheduled_hook( 'acbseo_cron_process_jobs' );
-	wp_clear_scheduled_hook( 'acbseo_cron_cleanup_logs' );
 }
 
 register_activation_hook( __FILE__, 'activate_ai_competitor_blog_seo' );

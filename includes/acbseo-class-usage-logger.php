@@ -74,7 +74,7 @@ class ACBS_Usage_Logger {
 		global $wpdb;
 
 		$table       = $wpdb->prefix . 'acbseo_api_logs';
-		$start_month = date( 'Y-m-01 00:00:00' );
+		$start_month = current_time( 'Y-m-01 00:00:00' );
 
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$sum = $wpdb->get_var(
@@ -97,7 +97,7 @@ class ACBS_Usage_Logger {
 		global $wpdb;
 
 		$table      = $wpdb->prefix . 'acbseo_api_logs';
-		$start_date = date( 'Y-m-d 00:00:00' );
+		$start_date = current_time( 'Y-m-d 00:00:00' );
 
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$count = $wpdb->get_var(
@@ -121,7 +121,7 @@ class ACBS_Usage_Logger {
 		global $wpdb;
 
 		$table      = $wpdb->prefix . 'acbseo_api_logs';
-		$cutoff_date = date( 'Y-m-d H:i:s', strtotime( "-{$days} days" ) );
+		$cutoff_date = wp_date( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS );
 
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		return (int) $wpdb->query(

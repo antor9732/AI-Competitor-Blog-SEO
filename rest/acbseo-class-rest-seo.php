@@ -35,11 +35,15 @@ class ACBS_REST_SEO extends ACBS_REST_Controller {
 		);
 	}
 
-	public function analyze_seo( WP_REST_Request $request ): WP_REST_Response {
+	public function analyze_seo( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$content    = (string) ( $request->get_param( 'content' ) ?? '' );
 		$title      = (string) ( $request->get_param( 'title' ) ?? '' );
-		$primary_kw = (string) ( $request->get_param( 'primary_keyword' ) ?? '' );
+		$primary_kw = sanitize_text_field( (string) ( $request->get_param( 'primary_keyword' ) ?? '' ) );
 		$post_id    = (int) ( $request->get_param( 'post_id' ) ?? 0 );
+
+		if ( $post_id > 0 && ! current_user_can( 'edit_post', $post_id ) ) {
+			return $this->error_response( 'acbseo_rest_forbidden', 'You cannot audit this post.', 403 );
+		}
 
 		if ( $post_id > 0 && empty( $content ) ) {
 			$post = get_post( $post_id );
@@ -72,9 +76,13 @@ class ACBS_REST_SEO extends ACBS_REST_Controller {
 		return $this->success_response( $result );
 	}
 
-	public function check_similarity( WP_REST_Request $request ): WP_REST_Response {
+	public function check_similarity( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$content = (string) ( $request->get_param( 'content' ) ?? '' );
 		$post_id = (int) ( $request->get_param( 'post_id' ) ?? 0 );
+
+		if ( $post_id > 0 && ! current_user_can( 'edit_post', $post_id ) ) {
+			return $this->error_response( 'acbseo_rest_forbidden', 'You cannot audit this post.', 403 );
+		}
 
 		if ( $post_id > 0 && empty( $content ) ) {
 			$post = get_post( $post_id );

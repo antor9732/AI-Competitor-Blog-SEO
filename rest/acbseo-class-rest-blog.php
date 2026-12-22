@@ -40,7 +40,7 @@ class ACBS_REST_Blog extends ACBS_REST_Controller {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'process_spawn' ),
-				'permission_callback' => '__return_true', // Internal spawn check handles authorization
+				'permission_callback' => array( $this, 'check_spawn_permission' ),
 			)
 		);
 	}
@@ -49,7 +49,18 @@ class ACBS_REST_Blog extends ACBS_REST_Controller {
 		$topic          = sanitize_text_field( $request->get_param( 'topic' ) ?? '' );
 		$primary_kw     = sanitize_text_field( $request->get_param( 'primary_keyword' ) ?? $topic );
 		$status         = sanitize_text_field( $request->get_param( 'status' ) ?? 'draft' );
-		$generate_image = ! empty( $request->get_param( 'generate_image' ) );
+		$generate_image = rest_sanitize_boolean( $request->get_param( 'generate_image' ) ?? false );
+
+		if ( ! in_array( $status, array( 'draft', 'pending', 'publish' ), true ) ) {
+			$status = 'draft';
+		}
+		// Publishing needs the publish capability; everyone else goes to review.
+		if ( 'publish' === $status && ! ( current_user_can( 'publish_posts' ) && ACBS_Permissions::check( ACBS_Permissions::CAP_PUBLISH_CONTENT ) ) ) {
+			$status = 'pending';
+		}
+		if ( $generate_image && ! ACBS_Permissions::check( ACBS_Permissions::CAP_GENERATE_IMAGES ) ) {
+			$generate_image = false;
+		}
 
 		if ( empty( $topic ) ) {
 			return $this->error_response( 'acbseo_missing_topic', 'Please provide a valid article topic.' );
@@ -63,11 +74,15 @@ class ACBS_REST_Blog extends ACBS_REST_Controller {
 		);
 
 		$job_id = ACBS_Job_Manager::create_job( 'blog_generation', $payload );
+		if ( ! $job_id ) {
+			return $this->error_response( 'acbseo_db_error', 'Could not queue the job.', 500 );
+		}
 
 		return $this->success_response(
 			array(
 				'job_id'  => $job_id,
 				'status'  => 'queued',
+				'post_status' => $status,
 				'message' => 'Article generation background job queued.',
 			),
 			202
@@ -78,14 +93,24 @@ class ACBS_REST_Blog extends ACBS_REST_Controller {
 		$job_id = (int) $request->get_param( 'id' );
 		$job    = ACBS_Job_Manager::get_job( $job_id );
 
-		if ( ! $job ) {
+		// Users can only read their own jobs; admins can read all.
+		if ( ! $job || ( (int) $job['user_id'] !== get_current_user_id() && ! current_user_can( 'manage_options' ) ) ) {
 			return $this->error_response( 'acbseo_job_not_found', 'Job not found.', 404 );
 		}
 
 		return $this->success_response( $job );
 	}
 
+	/**
+	 * The loopback worker must present the site secret; admins may also call it.
+	 */
+	public function check_spawn_permission( WP_REST_Request $request ): bool {
+		$sent = (string) $request->get_header( 'x_acbseo_spawn' );
+		return hash_equals( ACBS_Job_Manager::spawn_token(), $sent ) || current_user_can( 'manage_options' );
+	}
+
 	public function process_spawn( WP_REST_Request $request ): WP_REST_Response {
+		ignore_user_abort( true );
 		ACBS_Job_Manager::process_queue();
 		return $this->success_response( array( 'spawned' => true ) );
 	}

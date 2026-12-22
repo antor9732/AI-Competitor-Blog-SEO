@@ -4,7 +4,7 @@ Tags: ai, seo, competitor analysis, blog generator, content gap
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 8.1
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,7 +23,7 @@ Features:
 * ACBS SEO Score (1-100) and Content Similarity Audit (Jaccard N-Gram)
 * Background Job Processing Manager
 * Featured Image Generation & Media Integration
-* Data Export (CSV/XLSX/JSON) and Settings Backup/Restore
+* Settings Backup/Restore (JSON)
 
 == Installation ==
 
@@ -36,7 +36,19 @@ Features:
 = Does Sandbox AI require an API key? =
 No! Sandbox AI operates locally for testing, development, and basic generation without any external API keys or costs.
 
+== External services ==
+
+In Premium mode the plugin sends your topics, keywords, prompts and site category names to the OpenAI API (https://api.openai.com) using your own API key. Terms: https://openai.com/policies/ . Competitor crawling requests the RSS feed or sitemap of the domains you add. Sandbox mode makes no AI requests.
+
 == Changelog ==
+
+= 1.1.0 =
+* Security: the API key is no longer returned to the browser; the job worker endpoint now requires a secret; publishing and post audits respect user capabilities; redirects are validated when crawling.
+* Fixed: background queue cron was never scheduled; jobs could run twice or stay stuck.
+* Fixed: failed AI calls no longer create placeholder posts.
+* Fixed: settings export and import, SEO audit warnings, dashboard figures, restoring removed competitors.
+* Updated: retired OpenAI models replaced (gpt-6-luna, gpt-image-2.6-flare).
+* Plugin data is kept on uninstall unless you enable deletion in Settings.
 
 = 1.0.0 =
 * Initial production release.

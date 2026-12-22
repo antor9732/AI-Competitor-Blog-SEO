@@ -26,16 +26,19 @@ class ACBS_Analytics {
 		$tbl_aud  = $wpdb->prefix . 'acbseo_seo_audits';
 		$tbl_sim  = $wpdb->prefix . 'acbseo_similarity_results';
 
-		// Articles Count.
-		$gen_count = (int) wp_count_posts( 'post' )->draft + (int) wp_count_posts( 'post' )->publish;
-		$pub_count = (int) wp_count_posts( 'post' )->publish;
+		// Articles created by this plugin (they carry its SEO score meta).
+		$counts = $wpdb->get_row(
+			"SELECT COUNT(DISTINCT p.ID) AS total, COUNT(DISTINCT CASE WHEN p.post_status = 'publish' THEN p.ID END) AS published
+			 FROM {$wpdb->posts} p
+			 JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_acbseo_seo_score'
+			 WHERE p.post_type = 'post' AND p.post_status != 'trash'"
+		);
+		$gen_count = (int) ( $counts->total ?? 0 );
+		$pub_count = (int) ( $counts->published ?? 0 );
 
-		// Average SEO Score.
+		// Average SEO Score (0 until something has been audited).
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$avg_seo = (float) $wpdb->get_var( "SELECT AVG(score) FROM {$tbl_aud}" );
-		if ( $avg_seo <= 0 ) {
-			$avg_seo = 84.5; // default benchmark
-		}
 
 		// Competitors count.
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared

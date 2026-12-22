@@ -81,8 +81,36 @@ class ACBS_Core {
 		}
 
 		// Background Cron Action Hooks.
+		add_filter( 'cron_schedules', array( __CLASS__, 'add_cron_schedules' ) );
+		add_action( 'init', array( __CLASS__, 'ensure_cron_events' ) );
 		add_action( 'acbseo_cron_process_jobs', array( 'ACBS_Job_Manager', 'process_queue' ) );
 		add_action( 'acbseo_cron_cleanup_logs', array( $this, 'cleanup_logs' ) );
+	}
+
+	/**
+	 * Register the one-minute interval used by the job queue.
+	 *
+	 * @param array<string, array<string, mixed>> $schedules
+	 * @return array<string, array<string, mixed>>
+	 */
+	public static function add_cron_schedules( array $schedules ): array {
+		$schedules['acbseo_every_minute'] = array(
+			'interval' => MINUTE_IN_SECONDS,
+			'display'  => 'Every Minute (ACBS)',
+		);
+		return $schedules;
+	}
+
+	/**
+	 * Schedule cron events if they are missing.
+	 */
+	public static function ensure_cron_events(): void {
+		if ( ! wp_next_scheduled( 'acbseo_cron_process_jobs' ) ) {
+			wp_schedule_event( time(), 'acbseo_every_minute', 'acbseo_cron_process_jobs' );
+		}
+		if ( ! wp_next_scheduled( 'acbseo_cron_cleanup_logs' ) ) {
+			wp_schedule_event( time(), 'daily', 'acbseo_cron_cleanup_logs' );
+		}
 	}
 
 	/**

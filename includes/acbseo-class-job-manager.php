@@ -141,7 +141,8 @@ class ACBS_Job_Manager {
 
 		$table = $wpdb->prefix . 'acbseo_jobs';
 
-		// Lock next queued job.
+		self::recover_stuck_jobs();
+
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$job_id = $wpdb->get_var(
 			"SELECT id FROM {$table} WHERE status = 'queued' AND attempts < max_attempts ORDER BY id ASC LIMIT 1"
@@ -160,6 +161,33 @@ class ACBS_Job_Manager {
 	}
 
 	/**
+	 * Requeue jobs whose worker died (timeout or fatal error).
+	 */
+	private static function recover_stuck_jobs(): void {
+		global $wpdb;
+
+		$table  = $wpdb->prefix . 'acbseo_jobs';
+		$cutoff = wp_date( 'Y-m-d H:i:s', time() - 15 * MINUTE_IN_SECONDS );
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'failed', error_message = 'Job timed out.' WHERE status = 'processing' AND started_at < %s AND attempts >= max_attempts", $cutoff ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'queued' WHERE status = 'processing' AND started_at < %s", $cutoff ) );
+	}
+
+	/**
+	 * Secret that authorizes the loopback worker request.
+	 */
+	public static function spawn_token(): string {
+		$secret = (string) get_option( 'acbseo_spawn_secret', '' );
+		if ( '' === $secret ) {
+			add_option( 'acbseo_spawn_secret', wp_generate_password( 64, false ), '', false );
+			$secret = (string) get_option( 'acbseo_spawn_secret', '' );
+		}
+		return $secret;
+	}
+
+	/**
 	 * Execute a single job payload.
 	 *
 	 * @param array<string, mixed> $job
@@ -169,15 +197,23 @@ class ACBS_Job_Manager {
 		$job_id = (int) $job['id'];
 		$type   = (string) $job['job_type'];
 
-		self::update_job(
-			$job_id,
-			array(
-				'status'     => self::STATUS_PROCESSING,
-				'attempts'   => (int) $job['attempts'] + 1,
-				'started_at' => current_time( 'mysql' ),
-				'progress'   => 5,
-			)
-		);
+		global $wpdb;
+		$table = $wpdb->prefix . 'acbseo_jobs';
+
+		// Atomic claim so two workers can never run the same job.
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$claimed = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'processing', attempts = attempts + 1, started_at = %s, progress = 5 WHERE id = %d AND status = 'queued'", current_time( 'mysql' ), $job_id ) );
+		if ( 1 !== $claimed ) {
+			return false;
+		}
+
+		if ( function_exists( 'set_time_limit' ) ) {
+			set_time_limit( 600 );
+		}
+
+		// Run as the user who queued the job (post author, usage logs, permissions).
+		$previous_user = get_current_user_id();
+		wp_set_current_user( (int) $job['user_id'] );
 
 		try {
 			$result = match ( $type ) {
@@ -221,6 +257,8 @@ class ACBS_Job_Manager {
 				)
 			);
 			return false;
+		} finally {
+			wp_set_current_user( $previous_user );
 		}
 	}
 
@@ -235,7 +273,7 @@ class ACBS_Job_Manager {
 				'blocking'  => false,
 				'timeout'   => 1,
 				'sslverify' => false,
-				'headers'   => array( 'X-acbseo-Spawn' => '1' ),
+				'headers'   => array( 'X-ACBSEO-Spawn' => self::spawn_token() ),
 			)
 		);
 	}

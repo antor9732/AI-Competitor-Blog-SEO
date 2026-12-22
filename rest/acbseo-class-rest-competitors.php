@@ -92,8 +92,13 @@ class ACBS_REST_Competitors extends ACBS_REST_Controller {
 		);
 	}
 
-	public function crawl_competitor( WP_REST_Request $request ): WP_REST_Response {
+	public function crawl_competitor( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		global $wpdb;
 		$comp_id = (int) $request->get_param( 'id' );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$wpdb->prefix}acbseo_competitors WHERE id = %d AND status != 'removed'", $comp_id ) ) ) {
+			return $this->error_response( 'acbseo_not_found', 'Competitor not found.', 404 );
+		}
 		$job_id  = ACBS_Job_Manager::create_job( 'competitor_crawl', array( 'competitor_id' => $comp_id ) );
 
 		return $this->success_response(
@@ -104,12 +109,15 @@ class ACBS_REST_Competitors extends ACBS_REST_Controller {
 		);
 	}
 
-	public function delete_competitor( WP_REST_Request $request ): WP_REST_Response {
+	public function delete_competitor( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		global $wpdb;
 		$comp_id = (int) $request->get_param( 'id' );
 
 		$tbl_comp = $wpdb->prefix . 'acbseo_competitors';
-		$wpdb->update( $tbl_comp, array( 'status' => 'removed' ), array( 'id' => $comp_id ), array( '%s' ), array( '%d' ) );
+		$updated = $wpdb->update( $tbl_comp, array( 'status' => 'removed' ), array( 'id' => $comp_id ), array( '%s' ), array( '%d' ) );
+		if ( ! $updated ) {
+			return $this->error_response( 'acbseo_not_found', 'Competitor not found.', 404 );
+		}
 
 		return $this->success_response( array( 'message' => 'Competitor removed successfully.' ) );
 	}

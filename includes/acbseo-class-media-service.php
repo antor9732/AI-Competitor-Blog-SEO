@@ -27,40 +27,38 @@ class ACBS_Media_Service {
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/media.php';
 
-		$upload_dir = wp_upload_dir();
-
-		if ( str_starts_with( $image_source, 'data:image/svg+xml;base64,' ) ) {
-			// Handle Base64 SVG from Sandbox Provider.
-			$svg_data  = base64_decode( str_replace( 'data:image/svg+xml;base64,', '', $image_source ) );
-			$filename  = 'acbseo-featured-' . $post_id . '-' . time() . '.svg';
-			$file_path = $upload_dir['path'] . '/' . $filename;
-
-			file_put_contents( $file_path, $svg_data );
-			$file_type = array(
-				'ext'  => 'svg',
-				'type' => 'image/svg+xml',
-			);
+		if ( preg_match( '#^data:image/(png|jpe?g|webp|svg\+xml);base64,#', $image_source, $m ) ) {
+			// Inline data from the Sandbox or GPT Image providers.
+			$bytes = base64_decode( substr( $image_source, strlen( $m[0] ) ), true );
+			$ext   = 'svg+xml' === $m[1] ? 'svg' : ( 'jpeg' === $m[1] ? 'jpg' : $m[1] );
 		} else {
-			// Handle Remote URL from OpenAI Provider or external source.
 			$tmp = download_url( $image_source, 30 );
 			if ( is_wp_error( $tmp ) ) {
 				return 0;
 			}
-
-			$file_array = array(
-				'name'     => 'acbseo-featured-' . $post_id . '-' . time() . '.jpg',
-				'tmp_name' => $tmp,
-			);
-
-			$file_type = wp_check_filetype( $file_array['name'], null );
-			$file_path = $upload_dir['path'] . '/' . $file_array['name'];
-
-			if ( ! copy( $tmp, $file_path ) ) {
-				@unlink( $tmp );
-				return 0;
-			}
-			@unlink( $tmp );
+			$mime  = (string) wp_get_image_mime( $tmp );
+			$ext   = array( 'image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp', 'image/gif' => 'gif' )[ $mime ] ?? '';
+			$bytes = '' !== $ext ? file_get_contents( $tmp ) : false;
+			wp_delete_file( $tmp );
 		}
+
+		if ( empty( $bytes ) ) {
+			return 0;
+		}
+
+		$upload_dir = wp_upload_dir();
+		if ( ! empty( $upload_dir['error'] ) ) {
+			return 0;
+		}
+
+		$filename  = wp_unique_filename( $upload_dir['path'], 'acbseo-featured-' . $post_id . '-' . time() . '.' . $ext );
+		$file_path = trailingslashit( $upload_dir['path'] ) . $filename;
+		if ( false === file_put_contents( $file_path, $bytes ) ) {
+			return 0;
+		}
+
+		$mime_types = array( 'svg' => 'image/svg+xml', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'webp' => 'image/webp', 'gif' => 'image/gif' );
+		$file_type  = array( 'type' => $mime_types[ $ext ] );
 
 		$attachment = array(
 			'post_mime_type' => $file_type['type'],

@@ -105,24 +105,34 @@ class ACBS_SEO_Analyzer {
 		);
 
 		// 6. Readability (10 pts)
-		$readability = self::calculate_flesch_score( wp_strip_all_tags( $content ) );
-		$score_read  = ( $readability >= 50 ) ? 10 : 6;
+		// Flesch is only meaningful for English / Latin-script text.
+		$plain       = wp_strip_all_tags( $content );
+		$is_latin    = preg_match_all( '/\p{Latin}/u', $plain ) >= preg_match_all( '/\p{L}/u', $plain ) / 2;
+		$readability = self::calculate_flesch_score( $plain );
+		$score_read  = ( ! $is_latin || $readability >= 50 ) ? 10 : 6;
 		$checks[]    = array(
 			'name'   => 'Flesch-Kincaid Readability',
 			'score'  => $score_read,
 			'max'    => 10,
-			'passed' => ( $readability >= 50 ),
-			'msg'    => "Readability Ease score: {$readability} / 100.",
+			'passed' => ( 10 === $score_read ),
+			'msg'    => $is_latin ? "Readability Ease score: {$readability} / 100." : 'Not measured for non-Latin scripts.',
 		);
 
 		// 7. Technical Optimization (5 pts)
-		$score_tech = 5;
+		preg_match_all( '/<img\b[^>]*>/i', $content, $images );
+		$missing_alt = 0;
+		foreach ( $images[0] as $img ) {
+			if ( ! preg_match( '/\balt=("[^"]+"|\'[^\']+\')/i', $img ) ) {
+				$missing_alt++;
+			}
+		}
+		$score_tech = $missing_alt ? 2 : 5;
 		$checks[]   = array(
 			'name'   => 'Technical & Media Optimization',
 			'score'  => $score_tech,
 			'max'    => 5,
-			'passed' => true,
-			'msg'    => 'Image alt tags and HTML hierarchy verified.',
+			'passed' => ( 0 === $missing_alt ),
+			'msg'    => $missing_alt ? "{$missing_alt} image(s) without alt text." : 'No images with missing alt text.',
 		);
 
 		$total_score = $score_intent + $score_topic + $score_onpage + $score_quality + $score_internal + $score_read + $score_tech;
@@ -163,8 +173,8 @@ class ACBS_SEO_Analyzer {
 	 * Calculate approximate Flesch-Kincaid Reading Ease score.
 	 */
 	private static function calculate_flesch_score( string $text ): int {
-		$words      = max( 1, str_word_count( $text ) );
-		$sentences  = max( 1, preg_match_all( '/[.!?]+/', $text, $m ) );
+		$words      = max( 1, ACBS_Keyword_Service::count_words( $text ) );
+		$sentences  = max( 1, preg_match_all( '/[.!?।]+/u', $text, $m ) );
 		$syllables  = max( 1, (int) ( strlen( $text ) / 3 ) ); // estimate syllables
 
 		$score = 206.835 - ( 1.015 * ( $words / $sentences ) ) - ( 84.6 * ( $syllables / $words ) );

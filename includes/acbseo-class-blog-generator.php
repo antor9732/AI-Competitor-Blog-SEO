@@ -36,24 +36,44 @@ class ACBS_Blog_Generator {
 
 		// Step 3: Outline Generation (40%)
 		ACBS_Job_Manager::update_job( $job_id, array( 'progress' => 40 ) );
+		$gap_context = $comp_data['titles'] ? ' Recent competitor article titles: ' . implode( ' | ', $comp_data['titles'] ) . '.' : '';
 		$outline_req = array(
 			'task'   => 'outline_generation',
 			'topic'  => $topic,
-			'prompt' => "Create an in-depth article outline on '{$topic}'. Target keyword: '{$primary_kw}'. Content gaps to address: " . implode( ', ', $comp_data['content_gaps'] ),
+			'prompt' => "Create an in-depth article outline on '{$topic}'. Target keyword: '{$primary_kw}'. Content gaps to address: " . implode( ', ', $comp_data['content_gaps'] ) . '.' . $gap_context .
+				' Write in the same language as the topic. Return JSON: {"title":"","sections":[{"heading":"","points":[""]}]}',
 		);
 		$outline_res = ACBS_AI_Service::generate_structured( $outline_req, 'structured_generation', $job_id );
-		$article_title = $outline_res['data']['title'] ?? "The Masterclass Guide to " . ucwords( $topic );
+		if ( empty( $outline_res['success'] ) ) {
+			return array(
+				'success' => false,
+				'message' => $outline_res['message'] ?? 'Outline generation failed.',
+			);
+		}
+		$article_title = sanitize_text_field( (string) ( $outline_res['data']['title'] ?? '' ) );
+		if ( '' === $article_title ) {
+			$article_title = 'The Masterclass Guide to ' . ucwords( $topic );
+		}
 
 		// Step 4: Article Generation (65%)
 		ACBS_Job_Manager::update_job( $job_id, array( 'progress' => 65 ) );
 		$article_prompt = "Write an exhaustive, high-ranking SEO blog post in HTML format on '{$topic}'.\n" .
 			"Title: '{$article_title}'\n" .
 			"Primary Keyword: '{$primary_kw}'\n" .
-			"Outline Structure: " . wp_json_encode( $outline_res['data']['sections'] ?? array() ) . "\n" .
-			"Incorporate headings <h2> and <h3>, lists <ul>/<li>, bold text for key concepts, and actionable insights. Do not include markdown code block backticks.";
+			'Outline Structure: ' . wp_json_encode( $outline_res['data']['sections'] ?? array(), JSON_UNESCAPED_UNICODE ) . "\n" .
+			'Incorporate headings <h2> and <h3>, lists <ul>/<li>, bold text for key concepts, and actionable insights. Write in the same language as the topic. Do not include an <h1> or markdown code block backticks.';
 
-		$article_res = ACBS_AI_Service::generate_text( array( 'prompt' => $article_prompt ), 'text_generation', $job_id );
-		$article_html = $article_res['text'] ?? "<h1>{$article_title}</h1><p>Sample content for {$topic}.</p>";
+		// The sandbox builds its sample from the topic, not from the full instructions.
+		$article_res = ACBS_AI_Service::generate_text( array( 'prompt' => $article_prompt, 'topic' => $topic ), 'text_generation', $job_id );
+		if ( empty( $article_res['success'] ) || empty( $article_res['text'] ) ) {
+			return array(
+				'success' => false,
+				'message' => $article_res['message'] ?? 'Article generation failed.',
+			);
+		}
+		$article_html = (string) preg_replace( '/^\s*```[a-z]*\s*|\s*```\s*$/i', '', (string) $article_res['text'] );
+		// The post title is already the H1.
+		$article_html = trim( (string) preg_replace( '#<h1[^>]*>.*?</h1>#is', '', $article_html ) );
 
 		// Step 5: Internal Link Injection Safeguard (70%)
 		$internal_links = self::suggest_valid_internal_links( $topic );
@@ -69,35 +89,67 @@ class ACBS_Blog_Generator {
 
 		// Step 8: Featured Image Generation (95%)
 		$attachment_id = 0;
+		$image_error   = '';
 		if ( $generate_featured ) {
 			ACBS_Job_Manager::update_job( $job_id, array( 'progress' => 95 ) );
 			$img_res = ACBS_Image_Service::generate_featured_image( $topic, $job_id );
 			if ( $img_res['success'] && ! empty( $img_res['image_url'] ) ) {
 				// Attachment will be assigned after post creation.
 				$featured_image_url = $img_res['image_url'];
+			} else {
+				$image_error = (string) ( $img_res['message'] ?? 'Image generation failed.' );
 			}
 		}
 
 		// Step 9: Create WordPress Post Draft (100%)
 		$post_id = wp_insert_post(
-			array(
-				'post_title'   => sanitize_text_field( $article_title ),
-				'post_content' => wp_kses_post( $article_html ),
-				'post_status'  => $post_status,
-				'post_author'  => get_current_user_id() > 0 ? get_current_user_id() : 1,
-				'post_type'    => 'post',
-			)
+			wp_slash(
+				array(
+					'post_title'   => $article_title,
+					'post_content' => wp_kses_post( $article_html ),
+					'post_excerpt' => sanitize_text_field( $meta_desc ),
+					'post_status'  => $post_status,
+					'post_author'  => get_current_user_id() > 0 ? get_current_user_id() : 1,
+					'post_type'    => 'post',
+				)
+			),
+			true
 		);
 
-		if ( ! is_wp_error( $post_id ) && $post_id > 0 ) {
+		if ( is_wp_error( $post_id ) ) {
+			return array(
+				'success' => false,
+				'message' => $post_id->get_error_message(),
+			);
+		}
+
+		if ( $post_id > 0 ) {
+			global $wpdb;
+			$wpdb->insert(
+				$wpdb->prefix . 'acbseo_seo_audits',
+				array(
+					'post_id'         => $post_id,
+					'user_id'         => get_current_user_id(),
+					'score'           => $seo_res['score'],
+					'primary_keyword' => $primary_kw,
+					'analysis'        => wp_json_encode( $seo_res ),
+					'created_at'      => current_time( 'mysql' ),
+					'updated_at'      => current_time( 'mysql' ),
+				),
+				array( '%d', '%d', '%d', '%s', '%s', '%s', '%s' )
+			);
+			update_post_meta( $post_id, '_acbseo_meta_description', wp_slash( sanitize_text_field( $meta_desc ) ) );
 			// Save meta SEO details.
 			update_post_meta( $post_id, '_acbseo_seo_score', $seo_res['score'] );
-			update_post_meta( $post_id, '_acbseo_primary_keyword', $primary_kw );
+			update_post_meta( $post_id, '_acbseo_primary_keyword', wp_slash( $primary_kw ) );
 			update_post_meta( $post_id, '_acbseo_similarity_score', $sim_res['similarity_score'] );
 
 			// Attach featured image thumbnail.
 			if ( ! empty( $featured_image_url ) ) {
 				$attachment_id = ACBS_Media_Service::attach_featured_image( $post_id, $featured_image_url, $article_title, $article_title );
+				if ( ! $attachment_id ) {
+					$image_error = 'The image could not be saved to the Media Library.';
+				}
 			}
 		}
 
@@ -109,6 +161,8 @@ class ACBS_Blog_Generator {
 			'similarity_score' => $sim_res['similarity_score'],
 			'attachment_id'    => $attachment_id,
 			'internal_links'   => $internal_links,
+			'image_error'      => $image_error,
+			'edit_url'         => (string) get_edit_post_link( $post_id, 'raw' ),
 			'message'          => "Blog article successfully created (Post #{$post_id}).",
 		);
 	}
@@ -128,6 +182,7 @@ class ACBS_Blog_Generator {
 		return array(
 			'content_gaps' => $gaps,
 			'sources'      => count( $rows ),
+			'titles'       => array_values( array_filter( array_column( $rows, 'title' ) ) ),
 		);
 	}
 

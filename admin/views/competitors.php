@@ -23,6 +23,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 		</div>
 	</div>
 
+	<div id="acbseo-suggestions" class="acbseo-card" style="display:none;">
+		<div class="acbseo-card-header">
+			<h2>AI Suggestions</h2>
+		</div>
+		<table class="acbseo-table">
+			<thead>
+				<tr><th>Domain</th><th>Name</th><th>Niche</th><th>Tier</th><th>Actions</th></tr>
+			</thead>
+			<tbody></tbody>
+		</table>
+		<?php if ( 'sandbox' === ACBS_Settings::get( 'ai_mode', 'sandbox' ) ) : ?>
+			<p style="color:var(--acbseo-text-muted);">Sandbox mode shows fixed sample suggestions.</p>
+		<?php endif; ?>
+	</div>
+
 	<!-- Add Competitor Form -->
 	<div class="acbseo-card">
 		<div class="acbseo-card-header">

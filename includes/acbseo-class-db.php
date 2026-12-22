@@ -158,7 +158,25 @@ class ACBS_DB {
 		$installed_ver = get_option( 'acbseo_db_version', '0.0.0' );
 		if ( version_compare( $installed_ver, ACBS_DB_VERSION, '<' ) ) {
 			self::create_tables();
+			self::migrate_retired_models();
 		}
+	}
+
+	/**
+	 * Replace saved OpenAI models that have been shut down or are about to be.
+	 */
+	private static function migrate_retired_models(): void {
+		$settings = get_option( 'acbseo_settings' );
+		if ( ! is_array( $settings ) ) {
+			return;
+		}
+		if ( in_array( $settings['image_model'] ?? '', array( 'dall-e-2', 'dall-e-3' ), true ) ) {
+			$settings['image_model'] = 'gpt-image-2.6-flare';
+		}
+		if ( in_array( $settings['text_model'] ?? '', array( 'gpt-4o', 'gpt-4o-mini' ), true ) ) {
+			$settings['text_model'] = 'gpt-6-luna';
+		}
+		update_option( 'acbseo_settings', $settings );
 	}
 }
 

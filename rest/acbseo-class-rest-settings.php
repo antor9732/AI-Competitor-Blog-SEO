@@ -63,19 +63,28 @@ class ACBS_REST_Settings extends ACBS_REST_Controller {
 	}
 
 	public function get_settings( WP_REST_Request $request ): WP_REST_Response {
-		$settings = ACBS_Settings::get_all();
-		// Mask API Key in response for UI display security.
-		if ( ! empty( $settings['openai_api_key'] ) ) {
-			$settings['openai_api_key_masked'] = '••••••••' . substr( $settings['openai_api_key'], -4 );
-		} else {
-			$settings['openai_api_key_masked'] = '';
-		}
-
-		return $this->success_response( $settings );
+		return $this->success_response( $this->public_settings() );
 	}
 
-	public function update_settings( WP_REST_Request $request ): WP_REST_Response {
-		$params   = $request->get_json_params();
+	/**
+	 * Settings safe to send to the browser: never includes the raw API key.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function public_settings(): array {
+		$settings = ACBS_Settings::get_all();
+		$key      = (string) $settings['openai_api_key'];
+		unset( $settings['openai_api_key'] );
+		$settings['openai_api_key_masked'] = '' !== $key ? '••••••••' . substr( $key, -4 ) : '';
+
+		return $settings;
+	}
+
+	public function update_settings( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$params = $request->get_json_params() ?: $request->get_body_params();
+		if ( empty( $params ) || ! is_array( $params ) ) {
+			return $this->error_response( 'acbseo_no_settings', 'No settings provided.' );
+		}
 		$current  = ACBS_Settings::get_all();
 
 		// Preserve masked key if not modified.
@@ -88,7 +97,7 @@ class ACBS_REST_Settings extends ACBS_REST_Controller {
 		return $this->success_response(
 			array(
 				'message'  => 'Settings saved successfully.',
-				'settings' => ACBS_Settings::get_all(),
+				'settings' => $this->public_settings(),
 			)
 		);
 	}
@@ -120,6 +129,13 @@ class ACBS_REST_Settings extends ACBS_REST_Controller {
 
 	public function import_settings( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$payload = $request->get_json_params();
+		if ( ! is_array( $payload ) ) {
+			return $this->error_response( 'acbseo_import_failed', 'Send the backup file as a JSON body.' );
+		}
+		// Accept a raw backup or a full API response wrapping it.
+		if ( ! empty( $payload['success'] ) && isset( $payload['data'] ) && is_array( $payload['data'] ) ) {
+			$payload = $payload['data'];
+		}
 		$result  = ACBS_Settings_Exporter::import_data( $payload );
 
 		if ( ! $result['success'] ) {

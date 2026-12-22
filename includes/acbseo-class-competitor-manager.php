@@ -25,10 +25,11 @@ class ACBS_Competitor_Manager {
 	 */
 	public static function normalize_domain( string $domain ): string {
 		$domain = trim( strtolower( $domain ) );
-		$domain = preg_replace( '#^https?://#', '', $domain );
-		$domain = preg_replace( '#^www\.#', '', $domain );
-		$domain = strtok( $domain, '/' );
-		return (string) strtok( $domain, '?' );
+		$domain = (string) preg_replace( '#^[a-z]+://#', '', $domain );
+		$domain = (string) preg_replace( '#[/?\#].*$#', '', $domain );
+		$domain = (string) preg_replace( '#^www\.#', '', $domain );
+
+		return preg_match( '/^([\p{L}\p{N}\p{M}]([\p{L}\p{N}\p{M}-]*[\p{L}\p{N}\p{M}])?\.)+[\p{L}\p{M}]{2,}$/u', $domain ) ? $domain : '';
 	}
 
 	/**
@@ -67,7 +68,7 @@ class ACBS_Competitor_Manager {
 
 		$domain = self::normalize_domain( $raw_domain );
 
-		if ( empty( $domain ) || ! str_contains( $domain, '.' ) ) {
+		if ( '' === $domain ) {
 			return array(
 				'success' => false,
 				'code'    => 'acbseo_invalid_domain',
@@ -96,12 +97,34 @@ class ACBS_Competitor_Manager {
 
 		// Duplicate check.
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$exists = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE domain = %s", $domain ) );
-		if ( $exists ) {
+		$existing = $wpdb->get_row( $wpdb->prepare( "SELECT id, status FROM {$table} WHERE domain = %s", $domain ) );
+		if ( $existing && 'removed' !== $existing->status ) {
 			return array(
 				'success' => false,
 				'code'    => 'acbseo_duplicate_domain',
 				'message' => "Competitor domain '{$domain}' is already registered.",
+			);
+		}
+
+		if ( $existing ) {
+			// Restore a previously removed competitor.
+			$wpdb->update(
+				$table,
+				array(
+					'name'       => sanitize_text_field( ! empty( $name ) ? $name : $domain ),
+					'niche'      => sanitize_text_field( $niche ),
+					'level'      => $level,
+					'status'     => 'active',
+					'updated_at' => current_time( 'mysql' ),
+				),
+				array( 'id' => (int) $existing->id )
+			);
+			ACBS_Job_Manager::create_job( 'competitor_crawl', array( 'competitor_id' => (int) $existing->id ) );
+
+			return array(
+				'success' => true,
+				'id'      => (int) $existing->id,
+				'message' => "Competitor '{$domain}' restored successfully.",
 			);
 		}
 
@@ -185,12 +208,21 @@ class ACBS_Competitor_Manager {
 			'task'  => 'competitor_discovery',
 			'topic' => $site_title . ' ' . implode( ', ', $categories ),
 		);
+		$req['prompt'] = 'Suggest up to 8 real competitor blogs for a website named "' . $site_title . '" with these categories: ' . implode( ', ', $categories ) . '. ' .
+			'Return JSON: {"suggestions":[{"domain":"example.com","name":"","niche":"","level":"top|medium|lower"}]}';
 
 		ACBS_Job_Manager::update_job( $job_id, array( 'progress' => 50 ) );
 
 		$ai_res = ACBS_AI_Service::generate_structured( $req, 'competitor_discovery', $job_id );
 
 		ACBS_Job_Manager::update_job( $job_id, array( 'progress' => 90 ) );
+
+		if ( empty( $ai_res['success'] ) ) {
+			return array(
+				'success' => false,
+				'message' => $ai_res['message'] ?? 'Competitor discovery failed.',
+			);
+		}
 
 		return array(
 			'success'     => true,
@@ -231,10 +263,17 @@ class ACBS_Competitor_Manager {
 		);
 
 		$fetched_items = array();
+		$fetch_errors  = array();
+		$any_response  = false;
 
 		foreach ( $target_urls as $target_url ) {
 			$res = ACBS_Content_Fetcher::safe_fetch( $target_url );
-			if ( $res['success'] && ! empty( $res['body'] ) ) {
+			if ( ! $res['success'] ) {
+				$fetch_errors[] = $res['message'] ?? 'Request failed.';
+				continue;
+			}
+			$any_response = true;
+			if ( ! empty( $res['body'] ) ) {
 				$parsed = ACBS_Content_Fetcher::parse_feed_or_sitemap( $res['body'] );
 				if ( ! empty( $parsed ) ) {
 					$fetched_items = $parsed;
@@ -244,6 +283,13 @@ class ACBS_Competitor_Manager {
 		}
 
 		ACBS_Job_Manager::update_job( $job_id, array( 'progress' => 60 ) );
+
+		if ( empty( $fetched_items ) ) {
+			return array(
+				'success' => false,
+				'message' => "No readable RSS feed or sitemap found for {$domain}." . ( ! $any_response && $fetch_errors ? ' ' . $fetch_errors[0] : '' ),
+			);
+		}
 
 		$tbl_content = $wpdb->prefix . 'acbseo_competitor_content';
 		$saved_count = 0;

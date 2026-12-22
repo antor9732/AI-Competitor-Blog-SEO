@@ -47,17 +47,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<div class="acbseo-form-group">
 				<label>OpenAI API Key</label>
 				<input type="password" id="set-api-key" class="acbseo-input" placeholder="sk-proj-..." autocomplete="off" />
-				<small style="color:var(--acbseo-text-muted);">API Keys remain strictly server-side and are never exposed to JavaScript.</small>
+				<small style="color:var(--acbseo-text-muted);">The saved key stays on the server; only its last 4 characters are shown here.</small>
 			</div>
 
 			<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
 				<div class="acbseo-form-group">
 					<label>Text Model</label>
-					<input type="text" id="set-text-model" class="acbseo-input" placeholder="gpt-4o" />
+					<input type="text" id="set-text-model" class="acbseo-input" placeholder="gpt-6-luna" />
 				</div>
 				<div class="acbseo-form-group">
 					<label>Image Model</label>
-					<input type="text" id="set-image-model" class="acbseo-input" placeholder="dall-e-3" />
+					<input type="text" id="set-image-model" class="acbseo-input" placeholder="gpt-image-2.6-flare" />
 				</div>
 			</div>
 
@@ -74,6 +74,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 					<label>Daily Image Limit</label>
 					<input type="number" id="set-img-limit" class="acbseo-input" value="10" />
 				</div>
+			</div>
+
+			<div class="acbseo-form-group">
+				<label for="set-delete-data"><input type="checkbox" id="set-delete-data" value="1" /> Delete all plugin data when the plugin is deleted</label>
 			</div>
 
 			<div style="margin-top:20px;">

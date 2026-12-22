@@ -22,13 +22,15 @@ class ACBS_Keyword_Service {
 	 * @return array<string, mixed>
 	 */
 	public static function analyze_deterministic( string $content, string $primary_keyword, string $title = '' ): array {
-		$clean_text  = wp_strip_all_tags( strtolower( $content ) );
-		$clean_kw    = trim( strtolower( $primary_keyword ) );
-		$clean_title = strtolower( $title );
+		$clean_text  = wp_strip_all_tags( mb_strtolower( $content ) );
+		$clean_kw    = trim( mb_strtolower( $primary_keyword ) );
+		$clean_title = mb_strtolower( $title );
+		$word_count  = self::count_words( $clean_text );
 
 		if ( empty( $clean_kw ) ) {
 			return array(
 				'occurrences'       => 0,
+				'word_count'        => $word_count,
 				'density_percent'   => 0.0,
 				'in_title'          => false,
 				'in_first_paragraph'=> false,
@@ -36,14 +38,13 @@ class ACBS_Keyword_Service {
 			);
 		}
 
-		$word_count  = str_word_count( $clean_text );
 		$occurrences = substr_count( $clean_text, $clean_kw );
 		$density     = $word_count > 0 ? round( ( $occurrences / $word_count ) * 100, 2 ) : 0.0;
 
 		$in_title = str_contains( $clean_title, $clean_kw );
 
 		// Check first paragraph (first 300 chars of text).
-		$first_p            = substr( $clean_text, 0, 300 );
+		$first_p            = mb_substr( $clean_text, 0, 300 );
 		$in_first_paragraph = str_contains( $first_p, $clean_kw );
 
 		// Check heading uses.
@@ -51,7 +52,7 @@ class ACBS_Keyword_Service {
 		$heading_uses = 0;
 		if ( ! empty( $matches[1] ) ) {
 			foreach ( $matches[1] as $heading_text ) {
-				if ( str_contains( strtolower( $heading_text ), $clean_kw ) ) {
+				if ( str_contains( mb_strtolower( $heading_text ), $clean_kw ) ) {
 					$heading_uses++;
 				}
 			}
@@ -68,6 +69,13 @@ class ACBS_Keyword_Service {
 	}
 
 	/**
+	 * Unicode-aware word count (works for Bangla and other scripts).
+	 */
+	public static function count_words( string $text ): int {
+		return (int) preg_match_all( "/[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}'’\\x{200C}\\x{200D}-]*/u", $text );
+	}
+
+	/**
 	 * Get AI-assisted keyword intent, demand, difficulty estimates.
 	 *
 	 * @param string $keyword
@@ -76,7 +84,8 @@ class ACBS_Keyword_Service {
 	public static function get_ai_estimates( string $keyword ): array {
 		$req = array(
 			'task'  => 'keyword_analysis',
-			'topic' => $keyword,
+			'topic'  => $keyword,
+			'prompt' => 'Estimate SEO metrics for the keyword "' . $keyword . '". Return JSON: {"search_intent":"","demand_estimate":0,"difficulty":0,"opportunity_score":0,"related_keywords":[""]} with scores from 0 to 100.',
 		);
 
 		$res = ACBS_AI_Service::generate_structured( $req, 'keyword_analysis' );

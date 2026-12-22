@@ -25,8 +25,8 @@ class ACBS_Settings {
 			'ai_mode'                         => 'sandbox', // 'sandbox' or 'premium'
 			'ai_provider'                     => 'openai',
 			'openai_api_key'                  => '',
-			'text_model'                      => 'gpt-4o',
-			'image_model'                     => 'dall-e-3',
+			'text_model'                      => 'gpt-6-luna',
+			'image_model'                     => 'gpt-image-2.6-flare',
 			'monthly_budget'                  => 50.00,
 			'daily_generation_limit'          => 10,
 			'daily_image_limit'               => 10,
@@ -86,8 +86,8 @@ class ACBS_Settings {
 		$sanitized['ai_mode']                         = in_array( $input['ai_mode'] ?? '', array( 'sandbox', 'premium' ), true ) ? $input['ai_mode'] : 'sandbox';
 		$sanitized['ai_provider']                     = sanitize_text_field( $input['ai_provider'] ?? 'openai' );
 		$sanitized['openai_api_key']                  = sanitize_text_field( trim( $input['openai_api_key'] ?? '' ) );
-		$sanitized['text_model']                      = sanitize_text_field( trim( $input['text_model'] ?? 'gpt-4o' ) );
-		$sanitized['image_model']                     = sanitize_text_field( trim( $input['image_model'] ?? 'dall-e-3' ) );
+		$sanitized['text_model']                      = sanitize_text_field( trim( $input['text_model'] ?? $defaults['text_model'] ) );
+		$sanitized['image_model']                     = sanitize_text_field( trim( $input['image_model'] ?? $defaults['image_model'] ) );
 		$sanitized['monthly_budget']                  = max( 0.0, floatval( $input['monthly_budget'] ?? 50.00 ) );
 		$sanitized['daily_generation_limit']          = max( 1, intval( $input['daily_generation_limit'] ?? 10 ) );
 		$sanitized['daily_image_limit']               = max( 1, intval( $input['daily_image_limit'] ?? 10 ) );

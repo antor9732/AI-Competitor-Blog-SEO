@@ -5,6 +5,25 @@
 (function($) {
 	'use strict';
 
+	const esc = (v) => String(v === null || v === undefined ? '' : v)
+		.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+	// One request helper: sends the nonce and always reports failures.
+	const api = (path, method, data, success, fail) => $.ajax({
+		url: acbsData.restUrl + path,
+		method: method,
+		beforeSend: (xhr) => xhr.setRequestHeader('X-WP-Nonce', acbsData.nonce),
+		data: data ? JSON.stringify(data) : undefined,
+		contentType: data ? 'application/json' : undefined,
+		success: success,
+		error: (xhr) => {
+			const msg = xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : 'Request failed.';
+			ACBS.showToast(msg, 'error');
+			if (fail) fail(msg);
+		}
+	});
+
 	const ACBS = {
 		init: function() {
 			this.bindEvents();
@@ -12,6 +31,7 @@
 		},
 
 		bindEvents: function() {
+			$(document).on('click', '.acbseo-btn-add-suggestion', this.handleAddSuggestion);
 			$(document).on('submit', '#acbseo-settings-form', this.handleSettingsSave);
 			$(document).on('click', '#acbseo-btn-test-conn', this.handleTestConnection);
 			$(document).on('submit', '#acbseo-add-competitor-form', this.handleAddCompetitor);
@@ -95,10 +115,10 @@
 				items.forEach(item => {
 					$container.append(`
 						<tr>
-							<td><strong>${item.domain}</strong></td>
-							<td>${item.name}</td>
-							<td><span class="acbseo-badge acbseo-badge-sandbox">${item.niche || 'General'}</span></td>
-							<td>${item.last_crawled_at ? item.last_crawled_at : 'Never'}</td>
+							<td><strong>${esc(item.domain)}</strong></td>
+							<td>${esc(item.name)}</td>
+							<td><span class="acbseo-badge acbseo-badge-sandbox">${esc(item.niche || 'General')}</span></td>
+							<td>${esc(item.last_crawled_at || 'Never')}</td>
 							<td>
 								<button class="acbseo-btn acbseo-btn-secondary acbseo-btn-crawl-comp" data-id="${item.id}" style="padding:4px 10px;font-size:12px;">Crawl</button>
 								<button class="acbseo-btn acbseo-btn-secondary acbseo-btn-delete-comp" data-id="${item.id}" style="padding:4px 10px;font-size:12px;background:#ef4444;">Delete</button>
@@ -141,105 +161,158 @@
 			const id = $(this).data('id');
 			if (!confirm('Are you sure you want to remove this competitor?')) return;
 
-			$.ajax({
-				url: acbsData.restUrl + 'competitors/' + id,
-				method: 'DELETE',
-				beforeSend: (xhr) => xhr.setRequestHeader('X-WP-Nonce', acbsData.nonce),
-				success: (res) => {
-					ACBS.showToast('Competitor removed.', 'success');
-					ACBS.fetchCompetitors();
-				}
+			api('competitors/' + id, 'DELETE', null, () => {
+				ACBS.showToast('Competitor removed.', 'success');
+				ACBS.fetchCompetitors();
 			});
 		},
 
 		handleCrawlCompetitor: function() {
-			const id = $(this).data('id');
-			ACBS.showToast('Crawl job queued for competitor #' + id, 'info');
+			const $btn = $(this).prop('disabled', true).text('Crawling...');
+			const id = $btn.data('id');
+			const reset = () => $btn.prop('disabled', false).text('Crawl');
 
-			$.ajax({
-				url: acbsData.restUrl + `competitors/${id}/crawl`,
-				method: 'POST',
-				beforeSend: (xhr) => xhr.setRequestHeader('X-WP-Nonce', acbsData.nonce),
-				success: (res) => {
-					ACBS.showToast(res.data.message || 'Crawl job initiated.', 'success');
-				}
-			});
+			api(`competitors/${id}/crawl`, 'POST', null, (res) => {
+				ACBS.pollJob(res.data.job_id, {
+					done: (job) => {
+						ACBS.showToast(job.result.message || 'Crawl complete.', 'success');
+						ACBS.fetchCompetitors();
+					},
+					fail: reset
+				});
+			}, reset);
 		},
 
 		handleDiscoverCompetitors: function() {
+			const $btn = $(this).prop('disabled', true);
+			const reset = () => $btn.prop('disabled', false);
 			ACBS.showToast('AI competitor discovery initiated...', 'info');
-			$.ajax({
-				url: acbsData.restUrl + 'competitors/discover',
-				method: 'POST',
-				beforeSend: (xhr) => xhr.setRequestHeader('X-WP-Nonce', acbsData.nonce),
-				success: (res) => {
-					if (res.success && res.data.job_id) {
-						ACBS.pollJob(res.data.job_id, (result) => {
-							ACBS.showToast('AI Discovery Complete! Check logs/suggestions.', 'success');
-						});
-					}
-				}
+
+			api('competitors/discover', 'POST', null, (res) => {
+				ACBS.pollJob(res.data.job_id, {
+					done: (job) => {
+						reset();
+						ACBS.renderSuggestions(job.result.suggestions || []);
+					},
+					fail: reset
+				});
+			}, reset);
+		},
+
+		renderSuggestions: function(list) {
+			const $tbody = $('#acbseo-suggestions tbody').empty();
+			if (!list.length) {
+				$tbody.append('<tr><td colspan="5">No suggestions returned.</td></tr>');
+			}
+			list.forEach(s => {
+				const $row = $(`
+					<tr>
+						<td><strong>${esc(s.domain)}</strong></td>
+						<td>${esc(s.name)}</td>
+						<td>${esc(s.niche)}</td>
+						<td>${esc(s.level)}</td>
+						<td><button type="button" class="acbseo-btn acbseo-btn-secondary acbseo-btn-add-suggestion">Add</button></td>
+					</tr>
+				`);
+				$row.find('button').data('suggestion', s);
+				$tbody.append($row);
 			});
+			$('#acbseo-suggestions').show();
+		},
+
+		handleAddSuggestion: function() {
+			const $btn = $(this).prop('disabled', true);
+			const s = $btn.data('suggestion');
+
+			api('competitors', 'POST', { domain: s.domain, name: s.name, niche: s.niche, level: s.level }, (res) => {
+				$btn.text('Added');
+				ACBS.showToast(res.data.message, 'success');
+				ACBS.fetchCompetitors();
+			}, () => $btn.prop('disabled', false));
 		},
 
 		handleTriggerBlogGen: function(e) {
 			e.preventDefault();
-			const topic = $('#blog-topic').val();
-			const kw = $('#blog-kw').val();
-			const status = $('#blog-status').val();
-			const genImage = $('#blog-gen-img').is(':checked');
+			const $btn = $(this).find('button[type="submit"]').prop('disabled', true);
+			const reset = () => $btn.prop('disabled', false);
+			const payload = {
+				topic: $('#blog-topic').val(),
+				primary_keyword: $('#blog-kw').val() || $('#blog-topic').val(),
+				status: $('#blog-status').val(),
+				generate_image: $('#blog-gen-img').is(':checked')
+			};
 
 			$('#blog-gen-progress').show();
 			$('#blog-progress-fill').css('width', '5%');
 			$('#blog-progress-status').text('Queuing article generation job...');
 
-			$.ajax({
-				url: acbsData.restUrl + 'blog/generate',
-				method: 'POST',
-				beforeSend: (xhr) => xhr.setRequestHeader('X-WP-Nonce', acbsData.nonce),
-				data: JSON.stringify({ topic, primary_keyword: kw, status, generate_image: genImage }),
-				contentType: 'application/json',
-				success: (res) => {
-					if (res.success && res.data.job_id) {
-						ACBS.pollJob(res.data.job_id, (job) => {
-							$('#blog-progress-fill').css('width', '100%');
-							$('#blog-progress-status').text('Article Generated Successfully! Post ID: ' + (job.result.post_id || 'Done'));
+			const fail = (msg) => {
+				reset();
+				$('#blog-progress-status').text('Error: ' + msg);
+			};
+
+			api('blog/generate', 'POST', payload, (res) => {
+				ACBS.pollJob(res.data.job_id, {
+					progress: (job) => {
+						const prog = job.progress || 0;
+						$('#blog-progress-fill').css('width', prog + '%');
+						$('#blog-progress-status').text(`Job Status: ${job.status.toUpperCase()} (${prog}%)`);
+					},
+					done: (job) => {
+						reset();
+						const r = job.result || {};
+						const $status = $('#blog-progress-status').text('Article Generated Successfully! Post ID: ' + r.post_id + ' ');
+						if (r.edit_url) {
+							$('<a></a>').attr('href', r.edit_url).text('Edit post').appendTo($status);
+						}
+						if (r.image_error) {
+							ACBS.showToast('Article created, but: ' + r.image_error, 'error');
+						} else {
 							ACBS.showToast('Article created successfully!', 'success');
-						});
-					}
-				},
-				error: (xhr) => {
-					const msg = xhr.responseJSON ? xhr.responseJSON.message : 'Generation failed.';
-					$('#blog-progress-status').text('Error: ' + msg);
-					ACBS.showToast(msg, 'error');
-				}
-			});
+						}
+					},
+					fail: fail
+				});
+			}, fail);
 		},
 
-		pollJob: function(jobId, callback) {
-			const timer = setInterval(() => {
+		// Polls a job until it finishes; gives up after ~10 minutes.
+		pollJob: function(jobId, handlers) {
+			let tries = 0;
+			let errors = 0;
+			const giveUp = (msg) => {
+				ACBS.showToast(msg, 'error');
+				if (handlers.fail) handlers.fail(msg);
+			};
+			const tick = () => {
 				$.ajax({
 					url: acbsData.restUrl + 'blog/jobs/' + jobId,
 					method: 'GET',
 					beforeSend: (xhr) => xhr.setRequestHeader('X-WP-Nonce', acbsData.nonce),
 					success: (res) => {
-						if (res.success) {
-							const job = res.data;
-							const prog = job.progress || 0;
-							$('#blog-progress-fill').css('width', prog + '%');
-							$('#blog-progress-status').text(`Job Status: ${job.status.toUpperCase()} (${prog}%)`);
-
-							if (job.status === 'completed') {
-								clearInterval(timer);
-								if (callback) callback(job);
-							} else if (job.status === 'failed') {
-								clearInterval(timer);
-								ACBS.showToast('Job Failed: ' + (job.error_message || 'Unknown error'), 'error');
-							}
+						errors = 0;
+						const job = res.data;
+						if (handlers.progress) handlers.progress(job);
+						if (job.status === 'completed') {
+							if (handlers.done) handlers.done(job);
+						} else if (job.status === 'failed') {
+							giveUp('Job failed: ' + (job.error_message || 'Unknown error'));
+						} else if (++tries >= 400) {
+							giveUp('The job is still running. Check again later.');
+						} else {
+							setTimeout(tick, 1500);
+						}
+					},
+					error: () => {
+						if (++errors >= 5) {
+							giveUp('Could not read the job status.');
+						} else {
+							setTimeout(tick, 3000);
 						}
 					}
 				});
-			}, 1500);
+			};
+			setTimeout(tick, 1000);
 		},
 
 		handleRunSEOAudit: function(e) {
@@ -248,22 +321,24 @@
 			const title = $('#seo-title').val();
 			const kw = $('#seo-kw').val();
 
-			$.ajax({
-				url: acbsData.restUrl + 'seo/analyze',
-				method: 'POST',
-				beforeSend: (xhr) => xhr.setRequestHeader('X-WP-Nonce', acbsData.nonce),
-				data: JSON.stringify({ content, title, primary_keyword: kw }),
-				contentType: 'application/json',
-				success: (res) => {
-					if (res.success) {
-						const d = res.data;
-						$('#seo-score-display').text(d.score + ' / 100');
-						$('#seo-word-count').text(d.word_count);
-						$('#seo-results-box').show();
-						ACBS.showToast('SEO Audit Complete!', 'success');
-					}
-				}
+			$('#seo-similarity').text('Checking...');
+			$('#seo-checks').empty();
+
+			api('seo/analyze', 'POST', { content, title, primary_keyword: kw }, (res) => {
+				const d = res.data;
+				$('#seo-score-display').text(d.score + ' / 100');
+				$('#seo-word-count').text(d.word_count);
+				d.checks.forEach(c => {
+					$('#seo-checks').append(`<li>${c.passed ? '✅' : '⚠️'} <strong>${esc(c.name)}</strong> (${c.score}/${c.max}): ${esc(c.msg)}</li>`);
+				});
+				$('#seo-results-box').show();
+				ACBS.showToast('SEO Audit Complete!', 'success');
 			});
+
+			api('similarity/check', 'POST', { content }, (res) => {
+				const m = res.data.highest_match;
+				$('#seo-similarity').text(res.data.similarity_score + '%' + (m ? ' (closest: ' + m.url + ')' : ''));
+			}, () => $('#seo-similarity').text('Not available'));
 		},
 
 		fetchSettings: function() {
@@ -276,12 +351,13 @@
 						const s = res.data;
 						$('#set-ai-mode').val(s.ai_mode);
 						$('#set-ai-provider').val(s.ai_provider);
-						$('#set-api-key').val(s.openai_api_key_masked || s.openai_api_key);
+						$('#set-api-key').val(s.openai_api_key_masked);
 						$('#set-text-model').val(s.text_model);
 						$('#set-image-model').val(s.image_model);
 						$('#set-budget').val(s.monthly_budget);
 						$('#set-gen-limit').val(s.daily_generation_limit);
 						$('#set-img-limit').val(s.daily_image_limit);
+						$('#set-delete-data').prop('checked', !!Number(s.delete_data_on_uninstall));
 					}
 				}
 			});
@@ -297,7 +373,8 @@
 				image_model: $('#set-image-model').val(),
 				monthly_budget: parseFloat($('#set-budget').val()),
 				daily_generation_limit: parseInt($('#set-gen-limit').val()),
-				daily_image_limit: parseInt($('#set-img-limit').val())
+				daily_image_limit: parseInt($('#set-img-limit').val()),
+				delete_data_on_uninstall: $('#set-delete-data').is(':checked') ? 1 : 0
 			};
 
 			$.ajax({
@@ -309,7 +386,11 @@
 				success: (res) => {
 					if (res.success) {
 						ACBS.showToast('Settings saved successfully.', 'success');
+						ACBS.fetchSettings();
 					}
+				},
+				error: (xhr) => {
+					ACBS.showToast(xhr.responseJSON ? xhr.responseJSON.message : 'Saving failed.', 'error');
 				}
 			});
 		},
@@ -349,10 +430,10 @@
 							$tbody.append(`
 								<tr>
 									<td>#${l.id}</td>
-									<td><span class="acbseo-badge acbseo-badge-${l.provider === 'sandbox' ? 'sandbox' : 'premium'}">${l.provider}</span></td>
-									<td>${l.operation}</td>
-									<td>${l.model}</td>
-									<td>${(l.total_tokens || 0).toLocaleString()}</td>
+									<td><span class="acbseo-badge acbseo-badge-${l.provider === 'sandbox' ? 'sandbox' : 'premium'}">${esc(l.provider)}</span></td>
+									<td>${esc(l.operation)}${l.status === 'failed' ? ' (failed)' : ''}</td>
+									<td>${esc(l.model)}</td>
+									<td>${Number(l.total_tokens || 0).toLocaleString()}</td>
 									<td>$${parseFloat(l.estimated_cost || 0).toFixed(4)}</td>
 									<td>${l.created_at}</td>
 								</tr>
@@ -364,13 +445,23 @@
 		},
 
 		handleExportSettings: function() {
-			window.location.href = acbsData.restUrl + 'settings/export?_wpnonce=' + acbsData.nonce;
+			api('settings/export', 'GET', null, (res) => {
+				const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
+				const link = document.createElement('a');
+				link.href = URL.createObjectURL(blob);
+				link.download = 'acbs-settings-backup.json';
+				document.body.appendChild(link);
+				link.click();
+				link.remove();
+				setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+			});
 		},
 
 		handleImportSettings: function(e) {
 			const file = e.target.files[0];
 			if (!file) return;
 
+			const input = e.target;
 			const reader = new FileReader();
 			reader.onload = function(evt) {
 				try {
@@ -386,8 +477,12 @@
 								ACBS.showToast(res.data.message || 'Import successful.', 'success');
 								ACBS.fetchSettings();
 							}
+						},
+						error: (xhr) => {
+							ACBS.showToast(xhr.responseJSON ? xhr.responseJSON.message : 'Import failed.', 'error');
 						}
 					});
+					input.value = '';
 				} catch (err) {
 					ACBS.showToast('Invalid JSON file format.', 'error');
 				}
