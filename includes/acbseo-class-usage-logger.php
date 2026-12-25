@@ -11,6 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads and writes the plugin's own custom tables, which have no core API and must return live data.
+
 class ACBS_Usage_Logger {
 
 	/**
@@ -76,10 +78,10 @@ class ACBS_Usage_Logger {
 		$table       = $wpdb->prefix . 'acbseo_api_logs';
 		$start_month = current_time( 'Y-m-01 00:00:00' );
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$sum = $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT SUM(estimated_cost) FROM {$table} WHERE created_at >= %s AND status = 'success'",
+				"SELECT SUM(estimated_cost) FROM %i WHERE created_at >= %s AND status = 'success'",
+				$table,
 				$start_month
 			)
 		);
@@ -99,10 +101,10 @@ class ACBS_Usage_Logger {
 		$table      = $wpdb->prefix . 'acbseo_api_logs';
 		$start_date = current_time( 'Y-m-d 00:00:00' );
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$count = $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$table} WHERE created_at >= %s AND operation = %s AND status = 'success'",
+				"SELECT COUNT(*) FROM %i WHERE created_at >= %s AND operation = %s AND status = 'success'",
+				$table,
 				$start_date,
 				$operation
 			)
@@ -121,12 +123,13 @@ class ACBS_Usage_Logger {
 		global $wpdb;
 
 		$table      = $wpdb->prefix . 'acbseo_api_logs';
-		$cutoff_date = wp_date( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS );
+		// Never delete the current month: the monthly budget is calculated from these rows.
+		$cutoff_date = min( wp_date( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ), current_time( 'Y-m-01 00:00:00' ) );
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		return (int) $wpdb->query(
 			$wpdb->prepare(
-				"DELETE FROM {$table} WHERE created_at < %s",
+				'DELETE FROM %i WHERE created_at < %s',
+				$table,
 				$cutoff_date
 			)
 		);

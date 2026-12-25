@@ -11,6 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads and writes the plugin's own custom tables, which have no core API and must return live data.
+
 class ACBS_REST_Competitors extends ACBS_REST_Controller {
 
 	public function register_routes(): void {
@@ -68,10 +70,10 @@ class ACBS_REST_Competitors extends ACBS_REST_Controller {
 	}
 
 	public function add_competitor( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$domain = sanitize_text_field( $request->get_param( 'domain' ) ?? '' );
-		$name   = sanitize_text_field( $request->get_param( 'name' ) ?? '' );
-		$niche  = sanitize_text_field( $request->get_param( 'niche' ) ?? '' );
-		$level  = sanitize_text_field( $request->get_param( 'level' ) ?? 'medium' );
+		$domain = sanitize_text_field( $this->text_param( $request, 'domain' ) );
+		$name   = sanitize_text_field( $this->text_param( $request, 'name' ) );
+		$niche  = sanitize_text_field( $this->text_param( $request, 'niche' ) );
+		$level  = sanitize_text_field( $this->text_param( $request, 'level', 'medium' ) );
 
 		$res = ACBS_Competitor_Manager::add_competitor( $domain, $name, $niche, $level );
 
@@ -82,8 +84,11 @@ class ACBS_REST_Competitors extends ACBS_REST_Controller {
 		return $this->success_response( $res, 201 );
 	}
 
-	public function discover_competitors( WP_REST_Request $request ): WP_REST_Response {
+	public function discover_competitors( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$job_id = ACBS_Job_Manager::create_job( 'competitor_discovery' );
+		if ( ! $job_id ) {
+			return $this->error_response( 'acbseo_db_error', 'Could not queue the job.', 500 );
+		}
 		return $this->success_response(
 			array(
 				'job_id'  => $job_id,
@@ -95,11 +100,13 @@ class ACBS_REST_Competitors extends ACBS_REST_Controller {
 	public function crawl_competitor( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		global $wpdb;
 		$comp_id = (int) $request->get_param( 'id' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		if ( ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$wpdb->prefix}acbseo_competitors WHERE id = %d AND status != 'removed'", $comp_id ) ) ) {
+		if ( ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM %i WHERE id = %d AND status != 'removed'", $wpdb->prefix . 'acbseo_competitors', $comp_id ) ) ) {
 			return $this->error_response( 'acbseo_not_found', 'Competitor not found.', 404 );
 		}
 		$job_id  = ACBS_Job_Manager::create_job( 'competitor_crawl', array( 'competitor_id' => $comp_id ) );
+		if ( ! $job_id ) {
+			return $this->error_response( 'acbseo_db_error', 'Could not queue the job.', 500 );
+		}
 
 		return $this->success_response(
 			array(

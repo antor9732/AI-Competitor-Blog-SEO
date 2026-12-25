@@ -11,6 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads and writes the plugin's own custom tables, which have no core API and must return live data.
+
 class ACBS_Similarity_Checker {
 
 	/**
@@ -37,14 +39,17 @@ class ACBS_Similarity_Checker {
 		$tbl_comp    = $wpdb->prefix . 'acbseo_competitors';
 
 		// Fetch cached competitor content records.
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$rows = $wpdb->get_results(
-			"SELECT c.id as content_id, c.competitor_id, c.url, c.title, c.content, comp.domain, comp.name 
-			 FROM {$tbl_content} c 
-			 JOIN {$tbl_comp} comp ON c.competitor_id = comp.id 
+			$wpdb->prepare(
+				"SELECT c.id as content_id, c.competitor_id, c.url, c.title, c.content, comp.domain, comp.name 
+			 FROM %i c 
+			 JOIN %i comp ON c.competitor_id = comp.id 
 			 WHERE c.content != '' AND comp.status != 'removed'
 			 ORDER BY c.id DESC
 			 LIMIT 300",
+				$tbl_content,
+				$tbl_comp
+			),
 			ARRAY_A
 		);
 
@@ -139,7 +144,7 @@ class ACBS_Similarity_Checker {
 	 * @return array<string, bool>
 	 */
 	private static function generate_ngrams( string $text, int $n = 3 ): array {
-		$clean  = mb_strtolower( (string) preg_replace( '/[^\p{L}\p{M}\p{N}\s]/u', '', wp_strip_all_tags( $text ) ) );
+		$clean  = ACBS_Keyword_Service::lower( (string) preg_replace( '/[^\p{L}\p{M}\p{N}\s]/u', '', wp_strip_all_tags( $text ) ) );
 		$words  = preg_split( '/\s+/u', trim( $clean ), -1, PREG_SPLIT_NO_EMPTY );
 
 		if ( ! is_array( $words ) || count( $words ) < $n ) {

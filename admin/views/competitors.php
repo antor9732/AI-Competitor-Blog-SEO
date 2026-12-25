@@ -27,12 +27,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<div class="acbseo-card-header">
 			<h2>AI Suggestions</h2>
 		</div>
+		<div class="acbseo-table-wrap">
 		<table class="acbseo-table">
 			<thead>
 				<tr><th>Domain</th><th>Name</th><th>Niche</th><th>Tier</th><th>Actions</th></tr>
 			</thead>
 			<tbody></tbody>
 		</table>
+		</div>
 		<?php if ( 'sandbox' === ACBS_Settings::get( 'ai_mode', 'sandbox' ) ) : ?>
 			<p style="color:var(--acbseo-text-muted);">Sandbox mode shows fixed sample suggestions.</p>
 		<?php endif; ?>
@@ -44,21 +46,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<h2>+ Add Competitor Domain</h2>
 		</div>
 		<form id="acbseo-add-competitor-form">
-			<div style="display:grid;grid-template-columns:1fr 1fr 1fr 120px 140px;gap:16px;align-items:end;">
+			<div class="acbseo-grid acbseo-grid-competitor">
 				<div class="acbseo-form-group" style="margin:0;">
-					<label>Domain</label>
-					<input type="text" id="comp-domain" class="acbseo-input" placeholder="example.com" required />
+					<label for="comp-domain">Domain</label>
+					<input type="text" id="comp-domain" class="acbseo-input" placeholder="example.com" maxlength="255" required />
 				</div>
 				<div class="acbseo-form-group" style="margin:0;">
-					<label>Name</label>
-					<input type="text" id="comp-name" class="acbseo-input" placeholder="Example Blog" />
+					<label for="comp-name">Name</label>
+					<input type="text" id="comp-name" class="acbseo-input" placeholder="Example Blog" maxlength="255" />
 				</div>
 				<div class="acbseo-form-group" style="margin:0;">
-					<label>Niche / Category</label>
-					<input type="text" id="comp-niche" class="acbseo-input" placeholder="WordPress & SEO" />
+					<label for="comp-niche">Niche / Category</label>
+					<input type="text" id="comp-niche" class="acbseo-input" placeholder="WordPress & SEO" maxlength="255" />
 				</div>
 				<div class="acbseo-form-group" style="margin:0;">
-					<label>Tier</label>
+					<label for="comp-level">Tier</label>
 					<select id="comp-level" class="acbseo-select">
 						<option value="top">TOP</option>
 						<option value="medium" selected>MEDIUM</option>
@@ -78,6 +80,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<h2>TOP TIER COMPETITORS</h2>
 			<span id="count-top" class="acbseo-badge acbseo-badge-sandbox">0 / 15</span>
 		</div>
+		<div class="acbseo-table-wrap">
 		<table class="acbseo-table" id="tbl-competitors-top">
 			<thead>
 				<tr>
@@ -92,6 +95,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<tr><td colspan="5">Loading top competitors...</td></tr>
 			</tbody>
 		</table>
+		</div>
 	</div>
 
 	<!-- MEDIUM Tier -->
@@ -100,6 +104,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<h2>MEDIUM TIER COMPETITORS</h2>
 			<span id="count-medium" class="acbseo-badge acbseo-badge-sandbox">0 / 15</span>
 		</div>
+		<div class="acbseo-table-wrap">
 		<table class="acbseo-table" id="tbl-competitors-medium">
 			<thead>
 				<tr>
@@ -114,6 +119,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<tr><td colspan="5">Loading medium competitors...</td></tr>
 			</tbody>
 		</table>
+		</div>
 	</div>
 
 	<!-- LOWER Tier -->
@@ -122,6 +128,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<h2>LOWER TIER COMPETITORS</h2>
 			<span id="count-lower" class="acbseo-badge acbseo-badge-sandbox">0 / 15</span>
 		</div>
+		<div class="acbseo-table-wrap">
 		<table class="acbseo-table" id="tbl-competitors-lower">
 			<thead>
 				<tr>
@@ -136,6 +143,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<tr><td colspan="5">Loading lower competitors...</td></tr>
 			</tbody>
 		</table>
+		</div>
 	</div>
 </div>
 

@@ -22,9 +22,9 @@ class ACBS_Keyword_Service {
 	 * @return array<string, mixed>
 	 */
 	public static function analyze_deterministic( string $content, string $primary_keyword, string $title = '' ): array {
-		$clean_text  = wp_strip_all_tags( mb_strtolower( $content ) );
-		$clean_kw    = trim( mb_strtolower( $primary_keyword ) );
-		$clean_title = mb_strtolower( $title );
+		$clean_text  = wp_strip_all_tags( self::lower( $content ) );
+		$clean_kw    = trim( self::lower( $primary_keyword ) );
+		$clean_title = self::lower( $title );
 		$word_count  = self::count_words( $clean_text );
 
 		if ( empty( $clean_kw ) ) {
@@ -52,7 +52,7 @@ class ACBS_Keyword_Service {
 		$heading_uses = 0;
 		if ( ! empty( $matches[1] ) ) {
 			foreach ( $matches[1] as $heading_text ) {
-				if ( str_contains( mb_strtolower( $heading_text ), $clean_kw ) ) {
+				if ( str_contains( self::lower( $heading_text ), $clean_kw ) ) {
 					$heading_uses++;
 				}
 			}
@@ -66,6 +66,13 @@ class ACBS_Keyword_Service {
 			'in_first_paragraph' => $in_first_paragraph,
 			'heading_uses'       => $heading_uses,
 		);
+	}
+
+	/**
+	 * Lowercase that still works when the mbstring extension is missing.
+	 */
+	public static function lower( string $text ): string {
+		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $text ) : strtolower( $text );
 	}
 
 	/**

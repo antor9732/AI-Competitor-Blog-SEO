@@ -52,7 +52,7 @@ class ACBS_OpenAI_Provider implements ACBS_AI_Provider {
 			),
 		);
 
-		return $this->http_request( 'https://api.openai.com/v1/chat/completions', $body, 'text_generation' );
+		return $this->http_request( 'https://api.openai.com/v1/chat/completions', $body, 'text_generation' ); // phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- The site owner supplies their own OpenAI key; disclosed in readme "External services".
 	}
 
 	/**
@@ -83,10 +83,10 @@ class ACBS_OpenAI_Provider implements ACBS_AI_Provider {
 			),
 		);
 
-		$res = $this->http_request( 'https://api.openai.com/v1/chat/completions', $body, 'structured_generation' );
+		$res = $this->http_request( 'https://api.openai.com/v1/chat/completions', $body, 'structured_generation' ); // phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- The site owner supplies their own OpenAI key; disclosed in readme "External services".
 
 		if ( $res['success'] && ! empty( $res['text'] ) ) {
-			$data = json_decode( $res['text'], true );
+			$data = json_decode( (string) preg_replace( '/^\s*```[a-z]*\s*|\s*```\s*$/i', '', (string) $res['text'] ), true );
 			if ( is_array( $data ) ) {
 				$res['data'] = $data;
 			} else {
@@ -124,7 +124,7 @@ class ACBS_OpenAI_Provider implements ACBS_AI_Provider {
 
 		$start_time = microtime( true );
 		$response   = wp_remote_post(
-			'https://api.openai.com/v1/images/generations',
+			'https://api.openai.com/v1/images/generations', // phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- The site owner supplies their own OpenAI key; disclosed in readme "External services".
 			array(
 				'timeout' => 120,
 				'headers' => array(
@@ -217,7 +217,7 @@ class ACBS_OpenAI_Provider implements ACBS_AI_Provider {
 			$response = wp_remote_post(
 				$url,
 				array(
-					'timeout' => 45,
+					'timeout' => 180, // A long article from a reasoning model can take minutes.
 					'headers' => array(
 						'Authorization' => 'Bearer ' . $this->api_key,
 						'Content-Type'  => 'application/json',
@@ -232,6 +232,8 @@ class ACBS_OpenAI_Provider implements ACBS_AI_Provider {
 				if ( 429 !== $status_code && $status_code < 500 ) {
 					break;
 				}
+			} elseif ( str_contains( $response->get_error_message(), 'cURL error 28' ) ) {
+				break; // Timed out: the request may still be billed, so do not send it again.
 			}
 
 			if ( $attempt < $max_attempts ) {

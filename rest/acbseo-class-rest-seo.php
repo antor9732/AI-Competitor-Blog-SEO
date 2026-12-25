@@ -11,6 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads and writes the plugin's own custom tables, which have no core API and must return live data.
+
 class ACBS_REST_SEO extends ACBS_REST_Controller {
 
 	public function register_routes(): void {
@@ -36,10 +38,10 @@ class ACBS_REST_SEO extends ACBS_REST_Controller {
 	}
 
 	public function analyze_seo( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$content    = (string) ( $request->get_param( 'content' ) ?? '' );
-		$title      = (string) ( $request->get_param( 'title' ) ?? '' );
-		$primary_kw = sanitize_text_field( (string) ( $request->get_param( 'primary_keyword' ) ?? '' ) );
-		$post_id    = (int) ( $request->get_param( 'post_id' ) ?? 0 );
+		$content    = $this->text_param( $request, 'content' );
+		$title      = $this->text_param( $request, 'title' );
+		$primary_kw = mb_substr( sanitize_text_field( $this->text_param( $request, 'primary_keyword' ) ), 0, 255 );
+		$post_id    = absint( $this->text_param( $request, 'post_id' ) );
 
 		if ( $post_id > 0 && ! current_user_can( 'edit_post', $post_id ) ) {
 			return $this->error_response( 'acbseo_rest_forbidden', 'You cannot audit this post.', 403 );
@@ -77,8 +79,8 @@ class ACBS_REST_SEO extends ACBS_REST_Controller {
 	}
 
 	public function check_similarity( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$content = (string) ( $request->get_param( 'content' ) ?? '' );
-		$post_id = (int) ( $request->get_param( 'post_id' ) ?? 0 );
+		$content = $this->text_param( $request, 'content' );
+		$post_id = absint( $this->text_param( $request, 'post_id' ) );
 
 		if ( $post_id > 0 && ! current_user_can( 'edit_post', $post_id ) ) {
 			return $this->error_response( 'acbseo_rest_forbidden', 'You cannot audit this post.', 403 );

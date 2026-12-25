@@ -34,6 +34,14 @@ abstract class ACBS_REST_Controller extends WP_REST_Controller {
 	}
 
 	/**
+	 * A request value as a string; arrays and objects are treated as not sent.
+	 */
+	protected function text_param( WP_REST_Request $request, string $name, string $fallback = '' ): string {
+		$value = $request->get_param( $name );
+		return is_scalar( $value ) ? (string) $value : $fallback;
+	}
+
+	/**
 	 * Format success response payload.
 	 *
 	 * @param mixed $data

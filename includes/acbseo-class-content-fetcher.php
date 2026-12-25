@@ -102,7 +102,7 @@ class ACBS_Content_Fetcher {
 	 * @return array<int, array{url: string, title: string, content: string, published_at: ?string}>
 	 */
 	public static function parse_feed_or_sitemap( string $raw_xml ): array {
-		if ( empty( $raw_xml ) ) {
+		if ( empty( $raw_xml ) || ! function_exists( 'simplexml_load_string' ) ) {
 			return array();
 		}
 
@@ -127,7 +127,7 @@ class ACBS_Content_Fetcher {
 				$module  = $item->children( 'content', true );
 				$full    = $module ? (string) $module->encoded : '';
 				$content = wp_strip_all_tags( '' !== $full ? $full : (string) $item->description );
-				$pub     = ! empty( $item->pubDate ) ? date( 'Y-m-d H:i:s', strtotime( (string) $item->pubDate ) ) : current_time( 'mysql' );
+				$pub     = self::to_mysql_date( (string) $item->pubDate ) ?? current_time( 'mysql' );
 
 				if ( ! empty( $link ) ) {
 					$items[] = array(
@@ -152,7 +152,7 @@ class ACBS_Content_Fetcher {
 					}
 				}
 				$content = wp_strip_all_tags( (string) ( $entry->content ?? $entry->summary ?? '' ) );
-				$pub     = ! empty( $entry->published ) ? date( 'Y-m-d H:i:s', strtotime( (string) $entry->published ) ) : current_time( 'mysql' );
+				$pub     = self::to_mysql_date( (string) $entry->published ) ?? current_time( 'mysql' );
 
 				if ( ! empty( $link ) ) {
 					$items[] = array(
@@ -169,11 +169,11 @@ class ACBS_Content_Fetcher {
 		if ( isset( $xml->url ) ) {
 			foreach ( $xml->url as $url_node ) {
 				$link = esc_url_raw( (string) $url_node->loc );
-				$pub  = ! empty( $url_node->lastmod ) ? date( 'Y-m-d H:i:s', strtotime( (string) $url_node->lastmod ) ) : null;
+				$pub  = self::to_mysql_date( (string) $url_node->lastmod );
 				if ( ! empty( $link ) ) {
 					$items[] = array(
 						'url'          => $link,
-						'title'        => sanitize_text_field( basename( parse_url( $link, PHP_URL_PATH ) ?? $link ) ),
+						'title'        => sanitize_text_field( basename( rawurldecode( (string) ( wp_parse_url( $link, PHP_URL_PATH ) ?? $link ) ) ) ),
 						'content'      => '',
 						'published_at' => $pub,
 					);
@@ -182,6 +182,42 @@ class ACBS_Content_Fetcher {
 		}
 
 		return array_slice( $items, 0, 50 ); // Return top 50 items max
+	}
+
+	/**
+	 * Child sitemap URLs listed in a sitemap index.
+	 *
+	 * @param string $raw_xml
+	 * @return array<int, string>
+	 */
+	public static function parse_sitemap_index( string $raw_xml ): array {
+		if ( empty( $raw_xml ) || ! function_exists( 'simplexml_load_string' ) ) {
+			return array();
+		}
+
+		$use_errors = libxml_use_internal_errors( true );
+		$xml        = simplexml_load_string( $raw_xml, 'SimpleXMLElement', LIBXML_NONET );
+		libxml_use_internal_errors( $use_errors );
+
+		$urls = array();
+		if ( $xml && isset( $xml->sitemap ) ) {
+			foreach ( $xml->sitemap as $node ) {
+				$loc = esc_url_raw( trim( (string) $node->loc ) );
+				if ( $loc ) {
+					$urls[] = $loc;
+				}
+			}
+		}
+
+		return $urls;
+	}
+
+	/**
+	 * Convert a feed date to MySQL format; null when it is missing or unreadable.
+	 */
+	private static function to_mysql_date( string $value ): ?string {
+		$time = '' !== trim( $value ) ? strtotime( $value ) : false;
+		return false === $time ? null : gmdate( 'Y-m-d H:i:s', $time );
 	}
 
 	/**

@@ -46,9 +46,9 @@ class ACBS_REST_Blog extends ACBS_REST_Controller {
 	}
 
 	public function trigger_generation( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$topic          = sanitize_text_field( $request->get_param( 'topic' ) ?? '' );
-		$primary_kw     = sanitize_text_field( $request->get_param( 'primary_keyword' ) ?? $topic );
-		$status         = sanitize_text_field( $request->get_param( 'status' ) ?? 'draft' );
+		$topic          = sanitize_text_field( $this->text_param( $request, 'topic' ) );
+		$primary_kw     = mb_substr( sanitize_text_field( $this->text_param( $request, 'primary_keyword', $topic ) ), 0, 200 );
+		$status         = sanitize_text_field( $this->text_param( $request, 'status', 'draft' ) );
 		$generate_image = rest_sanitize_boolean( $request->get_param( 'generate_image' ) ?? false );
 
 		if ( ! in_array( $status, array( 'draft', 'pending', 'publish' ), true ) ) {
@@ -64,6 +64,9 @@ class ACBS_REST_Blog extends ACBS_REST_Controller {
 
 		if ( empty( $topic ) ) {
 			return $this->error_response( 'acbseo_missing_topic', 'Please provide a valid article topic.' );
+		}
+		if ( mb_strlen( $topic ) > 200 ) {
+			return $this->error_response( 'acbseo_topic_too_long', 'Please keep the topic within 200 characters.' );
 		}
 
 		$payload = array(
@@ -111,7 +114,7 @@ class ACBS_REST_Blog extends ACBS_REST_Controller {
 
 	public function process_spawn( WP_REST_Request $request ): WP_REST_Response {
 		ignore_user_abort( true );
-		ACBS_Job_Manager::process_queue();
+		ACBS_Job_Manager::process_queue( absint( $this->text_param( $request, 'job_id' ) ) );
 		return $this->success_response( array( 'spawned' => true ) );
 	}
 }

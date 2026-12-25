@@ -22,9 +22,11 @@ $mode = ACBS_Settings::get( 'ai_mode', 'sandbox' );
 			</span>
 		</div>
 		<div>
-			<a href="<?php echo esc_url( admin_url( 'admin.php?page=acbseo-blog-generator' ) ); ?>" class="acbseo-btn">
-				+ Generate New Article
-			</a>
+			<?php if ( ACBS_Permissions::check( ACBS_Permissions::CAP_GENERATE_CONTENT ) ) : ?>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=acbseo-blog-generator' ) ); ?>" class="acbseo-btn">
+					+ Generate New Article
+				</a>
+			<?php endif; ?>
 		</div>
 	</div>
 
@@ -64,16 +66,22 @@ $mode = ACBS_Settings::get( 'ai_mode', 'sandbox' );
 			<h2>Quick Workflow Actions</h2>
 		</div>
 		<p style="color:var(--acbseo-text-muted);">Launch AI competitor discovery, crawl competitor RSS feeds, or generate high-ranking SEO content directly.</p>
-		<div style="display:flex;gap:12px;">
-			<a href="<?php echo esc_url( admin_url( 'admin.php?page=acbseo-competitors' ) ); ?>" class="acbseo-btn acbseo-btn-secondary">
-				Manage Competitors
-			</a>
-			<a href="<?php echo esc_url( admin_url( 'admin.php?page=acbseo-seo-audit' ) ); ?>" class="acbseo-btn acbseo-btn-secondary">
-				Run SEO & Similarity Audit
-			</a>
-			<a href="<?php echo esc_url( admin_url( 'admin.php?page=acbseo-settings' ) ); ?>" class="acbseo-btn acbseo-btn-secondary">
-				Configure AI Provider Settings
-			</a>
+		<div style="display:flex;flex-wrap:wrap;gap:12px;">
+			<?php if ( ACBS_Permissions::check( ACBS_Permissions::CAP_MANAGE_COMPETITORS ) ) : ?>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=acbseo-competitors' ) ); ?>" class="acbseo-btn acbseo-btn-secondary">
+					Manage Competitors
+				</a>
+			<?php endif; ?>
+			<?php if ( ACBS_Permissions::check( ACBS_Permissions::CAP_RUN_SEO_AUDIT ) ) : ?>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=acbseo-seo-audit' ) ); ?>" class="acbseo-btn acbseo-btn-secondary">
+					Run SEO & Similarity Audit
+				</a>
+			<?php endif; ?>
+			<?php if ( ACBS_Permissions::check( ACBS_Permissions::CAP_MANAGE_SETTINGS ) ) : ?>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=acbseo-settings' ) ); ?>" class="acbseo-btn acbseo-btn-secondary">
+					Configure AI Provider Settings
+				</a>
+			<?php endif; ?>
 		</div>
 	</div>
 </div>

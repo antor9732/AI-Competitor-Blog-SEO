@@ -22,6 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<div class="acbseo-card-header">
 			<h2>Recent API Operations & Token Log</h2>
 		</div>
+		<div class="acbseo-table-wrap">
 		<table class="acbseo-table" id="tbl-usage-logs">
 			<thead>
 				<tr>
@@ -38,6 +39,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<tr><td colspan="7">Loading usage logs...</td></tr>
 			</tbody>
 		</table>
+		</div>
 	</div>
 </div>
 

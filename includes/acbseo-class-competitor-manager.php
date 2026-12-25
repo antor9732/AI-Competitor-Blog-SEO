@@ -11,6 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads and writes the plugin's own custom tables, which have no core API and must return live data.
+
 class ACBS_Competitor_Manager {
 
 	public const LIMIT_TOP    = 15;
@@ -29,7 +31,7 @@ class ACBS_Competitor_Manager {
 		$domain = (string) preg_replace( '#[/?\#].*$#', '', $domain );
 		$domain = (string) preg_replace( '#^www\.#', '', $domain );
 
-		return preg_match( '/^([\p{L}\p{N}\p{M}]([\p{L}\p{N}\p{M}-]*[\p{L}\p{N}\p{M}])?\.)+[\p{L}\p{M}]{2,}$/u', $domain ) ? $domain : '';
+		return strlen( $domain ) <= 253 && preg_match( '/^([\p{L}\p{N}\p{M}]([\p{L}\p{N}\p{M}-]*[\p{L}\p{N}\p{M}])?\.)+[\p{L}\p{M}]{2,}$/u', $domain ) ? $domain : '';
 	}
 
 	/**
@@ -42,10 +44,10 @@ class ACBS_Competitor_Manager {
 		global $wpdb;
 
 		$table = $wpdb->prefix . 'acbseo_competitors';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$count = $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$table} WHERE level = %s AND status != 'removed'",
+				"SELECT COUNT(*) FROM %i WHERE level = %s AND status != 'removed'",
+				$table,
 				$level
 			)
 		);
@@ -67,6 +69,8 @@ class ACBS_Competitor_Manager {
 		global $wpdb;
 
 		$domain = self::normalize_domain( $raw_domain );
+		$name   = mb_substr( $name, 0, 255 );
+		$niche  = mb_substr( $niche, 0, 255 );
 
 		if ( '' === $domain ) {
 			return array(
@@ -96,8 +100,7 @@ class ACBS_Competitor_Manager {
 		$table = $wpdb->prefix . 'acbseo_competitors';
 
 		// Duplicate check.
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$existing = $wpdb->get_row( $wpdb->prepare( "SELECT id, status FROM {$table} WHERE domain = %s", $domain ) );
+		$existing = $wpdb->get_row( $wpdb->prepare( 'SELECT id, status FROM %i WHERE domain = %s', $table, $domain ) );
 		if ( $existing && 'removed' !== $existing->status ) {
 			return array(
 				'success' => false,
@@ -174,8 +177,7 @@ class ACBS_Competitor_Manager {
 		global $wpdb;
 
 		$table = $wpdb->prefix . 'acbseo_competitors';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$rows = $wpdb->get_results( "SELECT * FROM {$table} WHERE status != 'removed' ORDER BY rank_score DESC", ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE status != 'removed' ORDER BY rank_score DESC", $table ), ARRAY_A );
 
 		$grouped = array(
 			'top'    => array(),
@@ -231,6 +233,45 @@ class ACBS_Competitor_Manager {
 	}
 
 	/**
+	 * A sitemap index only lists other sitemaps: read a few of them, posts first.
+	 *
+	 * @param string $body Sitemap index XML.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function fetch_sitemap_index( string $body ): array {
+		$children = ACBS_Content_Fetcher::parse_sitemap_index( $body );
+		usort( $children, static fn( string $a, string $b ): int => (int) str_contains( $b, 'post' ) <=> (int) str_contains( $a, 'post' ) );
+
+		foreach ( array_slice( $children, 0, 3 ) as $child ) {
+			$res = ACBS_Content_Fetcher::safe_fetch( $child );
+			if ( $res['success'] && ! empty( $res['body'] ) ) {
+				$items = ACBS_Content_Fetcher::parse_feed_or_sitemap( $res['body'] );
+				if ( $items ) {
+					return $items;
+				}
+			}
+		}
+
+		return array();
+	}
+
+	/**
+	 * Delete cached articles that are too old or belong to removed competitors.
+	 */
+	public static function cleanup_old_content( int $days ): void {
+		global $wpdb;
+
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM %i WHERE last_seen_at < %s OR competitor_id IN (SELECT id FROM %i WHERE status = 'removed')",
+				$wpdb->prefix . 'acbseo_competitor_content',
+				wp_date( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ),
+				$wpdb->prefix . 'acbseo_competitors'
+			)
+		);
+	}
+
+	/**
 	 * Crawl competitor RSS / Sitemap feed safely.
 	 *
 	 * @param int $job_id
@@ -246,8 +287,7 @@ class ACBS_Competitor_Manager {
 		}
 
 		$tbl_comp = $wpdb->prefix . 'acbseo_competitors';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$competitor = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$tbl_comp} WHERE id = %d", $comp_id ), ARRAY_A );
+		$competitor = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $tbl_comp, $comp_id ), ARRAY_A );
 
 		if ( ! $competitor ) {
 			return array( 'success' => false, 'message' => 'Competitor not found.' );
@@ -260,6 +300,7 @@ class ACBS_Competitor_Manager {
 			"https://{$domain}/feed/",
 			"https://{$domain}/rss.xml",
 			"https://{$domain}/sitemap.xml",
+			"https://{$domain}/wp-sitemap.xml",
 		);
 
 		$fetched_items = array();
@@ -275,6 +316,9 @@ class ACBS_Competitor_Manager {
 			$any_response = true;
 			if ( ! empty( $res['body'] ) ) {
 				$parsed = ACBS_Content_Fetcher::parse_feed_or_sitemap( $res['body'] );
+				if ( empty( $parsed ) ) {
+					$parsed = self::fetch_sitemap_index( $res['body'] );
+				}
 				if ( ! empty( $parsed ) ) {
 					$fetched_items = $parsed;
 					break;

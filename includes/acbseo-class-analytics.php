@@ -11,6 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads and writes the plugin's own custom tables, which have no core API and must return live data.
+
 class ACBS_Analytics {
 
 	/**
@@ -36,23 +38,26 @@ class ACBS_Analytics {
 		$gen_count = (int) ( $counts->total ?? 0 );
 		$pub_count = (int) ( $counts->published ?? 0 );
 
-		// Average SEO Score (0 until something has been audited).
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$avg_seo = (float) $wpdb->get_var( "SELECT AVG(score) FROM {$tbl_aud}" );
+		// Average SEO score: latest audit of each post that still exists (0 until something has been audited).
+		$avg_seo = (float) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT AVG(a.score) FROM %i a
+				 JOIN (SELECT MAX(id) AS id FROM %i GROUP BY post_id) latest ON latest.id = a.id
+				 JOIN {$wpdb->posts} p ON p.ID = a.post_id AND p.post_status != 'trash'",
+				$tbl_aud,
+				$tbl_aud
+			)
+		);
 
 		// Competitors count.
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$comp_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$tbl_comp} WHERE status != 'removed'" );
+		$comp_count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE status != 'removed'", $tbl_comp ) );
 
 		// AI Cost & Tokens.
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$total_tokens = (int) $wpdb->get_var( "SELECT SUM(total_tokens) FROM {$tbl_logs}" );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$total_cost   = (float) $wpdb->get_var( "SELECT SUM(estimated_cost) FROM {$tbl_logs}" );
+		$total_tokens = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT SUM(total_tokens) FROM %i', $tbl_logs ) );
+		$total_cost   = (float) $wpdb->get_var( $wpdb->prepare( 'SELECT SUM(estimated_cost) FROM %i', $tbl_logs ) );
 
 		// Similarity Average.
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$avg_sim = (float) $wpdb->get_var( "SELECT AVG(similarity_score) FROM {$tbl_sim}" );
+		$avg_sim = (float) $wpdb->get_var( $wpdb->prepare( 'SELECT AVG(similarity_score) FROM %i', $tbl_sim ) );
 
 		return array(
 			'articles_generated' => $gen_count,

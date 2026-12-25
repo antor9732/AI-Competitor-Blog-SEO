@@ -83,8 +83,9 @@ class ACBS_Core {
 		// Background Cron Action Hooks.
 		add_filter( 'cron_schedules', array( __CLASS__, 'add_cron_schedules' ) );
 		add_action( 'init', array( __CLASS__, 'ensure_cron_events' ) );
-		add_action( 'acbseo_cron_process_jobs', array( 'ACBS_Job_Manager', 'process_queue' ) );
+		add_action( 'acbseo_cron_process_jobs', array( 'ACBS_Job_Manager', 'process_queue' ), 10, 0 );
 		add_action( 'acbseo_cron_cleanup_logs', array( $this, 'cleanup_logs' ) );
+		add_action( 'deleted_post', array( $this, 'delete_post_audits' ) );
 	}
 
 	/**
@@ -114,10 +115,9 @@ class ACBS_Core {
 	}
 
 	/**
-	 * Initialize plugin migrations and textdomain.
+	 * Initialize plugin migrations.
 	 */
 	public function init_plugin(): void {
-		load_plugin_textdomain( 'ai-competitor-blog-seo', false, dirname( ACBS_BASENAME ) . '/languages' );
 		ACBS_DB::check_migration();
 	}
 
@@ -140,11 +140,25 @@ class ACBS_Core {
 	}
 
 	/**
-	 * Cleanup old API usage logs via cron.
+	 * Cleanup old logs, jobs and cached competitor content via cron.
 	 */
 	public function cleanup_logs(): void {
 		$days = intval( ACBS_Settings::get( 'api_log_retention_days', 30 ) );
 		ACBS_Usage_Logger::cleanup_old_logs( $days );
+		ACBS_Job_Manager::cleanup_old_jobs( $days );
+		ACBS_Competitor_Manager::cleanup_old_content( intval( ACBS_Settings::get( 'competitor_cache_retention_days', 60 ) ) );
+	}
+
+	/**
+	 * Remove audit rows of a permanently deleted post.
+	 */
+	public function delete_post_audits( int $post_id ): void {
+		global $wpdb;
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own custom tables.
+		$wpdb->delete( $wpdb->prefix . 'acbseo_seo_audits', array( 'post_id' => $post_id ), array( '%d' ) );
+		$wpdb->delete( $wpdb->prefix . 'acbseo_similarity_results', array( 'post_id' => $post_id ), array( '%d' ) );
+		// phpcs:enable
 	}
 }
 

@@ -24,29 +24,33 @@ if ( ! defined( 'ABSPATH' ) ) {
 		</div>
 		<form id="acbseo-blog-gen-form">
 			<div class="acbseo-form-group">
-				<label>Article Topic / Title Idea</label>
-				<input type="text" id="blog-topic" class="acbseo-input" placeholder="e.g. How to optimize WordPress Core Web Vitals" required />
+				<label for="blog-topic">Article Topic / Title Idea</label>
+				<input type="text" id="blog-topic" class="acbseo-input" placeholder="e.g. How to optimize WordPress Core Web Vitals" maxlength="200" required />
 			</div>
 
-			<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+			<div class="acbseo-grid acbseo-grid-2">
 				<div class="acbseo-form-group">
-					<label>Target Primary Keyword</label>
-					<input type="text" id="blog-kw" class="acbseo-input" placeholder="e.g. wordpress core web vitals" />
+					<label for="blog-kw">Target Primary Keyword</label>
+					<input type="text" id="blog-kw" class="acbseo-input" placeholder="e.g. wordpress core web vitals" maxlength="200" />
 				</div>
 				<div class="acbseo-form-group">
-					<label>Post Status Workflow</label>
+					<label for="blog-status">Post Status Workflow</label>
 					<select id="blog-status" class="acbseo-select">
 						<option value="draft" selected>Save as Draft (Recommended)</option>
 						<option value="pending">Pending Review</option>
-						<option value="publish">Publish Immediately</option>
+						<?php if ( current_user_can( 'publish_posts' ) && ACBS_Permissions::check( ACBS_Permissions::CAP_PUBLISH_CONTENT ) ) : ?>
+							<option value="publish">Publish Immediately</option>
+						<?php endif; ?>
 					</select>
 				</div>
 			</div>
 
-			<div class="acbseo-form-group" style="display:flex;align-items:center;gap:10px;">
-				<input type="checkbox" id="blog-gen-img" value="1" checked style="width:18px;height:18px;" />
-				<label for="blog-gen-img" style="margin:0;cursor:pointer;">Generate & Attach AI Featured Image</label>
-			</div>
+			<?php if ( ACBS_Permissions::check( ACBS_Permissions::CAP_GENERATE_IMAGES ) ) : ?>
+				<div class="acbseo-form-group" style="display:flex;align-items:center;gap:10px;">
+					<input type="checkbox" id="blog-gen-img" value="1" checked style="width:18px;height:18px;" />
+					<label for="blog-gen-img" style="margin:0;cursor:pointer;">Generate & Attach AI Featured Image</label>
+				</div>
+			<?php endif; ?>
 
 			<div style="margin-top:24px;">
 				<button type="submit" class="acbseo-btn" style="padding:12px 28px;font-size:15px;">

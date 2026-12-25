@@ -11,6 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads and writes the plugin's own custom tables, which have no core API and must return live data.
+
 class ACBS_Job_Manager {
 
 	public const STATUS_QUEUED     = 'queued';
@@ -52,7 +54,7 @@ class ACBS_Job_Manager {
 
 		// Immediately trigger a single background spawn if possible.
 		if ( $job_id > 0 ) {
-			self::trigger_async_spawn();
+			self::trigger_async_spawn( $job_id );
 		}
 
 		return $job_id;
@@ -68,14 +70,13 @@ class ACBS_Job_Manager {
 		global $wpdb;
 
 		$table = $wpdb->prefix . 'acbseo_jobs';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $job_id ), ARRAY_A );
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $table, $job_id ), ARRAY_A );
 
 		if ( ! $row ) {
 			return null;
 		}
 
-		$row['payload'] = ! empty( $row['payload'] ) ? json_decode( $row['payload'], true ) : array();
+		$row['payload'] = ! empty( $row['payload'] ) ? (array) json_decode( $row['payload'], true ) : array();
 		$row['result']  = ! empty( $row['result'] ) ? json_decode( $row['result'], true ) : array();
 
 		return $row;
@@ -134,30 +135,39 @@ class ACBS_Job_Manager {
 	}
 
 	/**
-	 * Process pending jobs from queue.
+	 * Process queued jobs.
+	 *
+	 * The loopback worker passes the job it was spawned for, so an older job
+	 * still waiting in the queue cannot delay it. Cron works through the backlog.
+	 *
+	 * @param int $job_id Specific job to run, or 0 for the queue.
 	 */
-	public static function process_queue(): void {
+	public static function process_queue( int $job_id = 0 ): void {
 		global $wpdb;
 
 		$table = $wpdb->prefix . 'acbseo_jobs';
 
 		self::recover_stuck_jobs();
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$job_id = $wpdb->get_var(
-			"SELECT id FROM {$table} WHERE status = 'queued' AND attempts < max_attempts ORDER BY id ASC LIMIT 1"
-		);
-
-		if ( ! $job_id ) {
+		if ( $job_id > 0 ) {
+			$job = self::get_job( $job_id );
+			if ( $job ) {
+				self::execute_job( $job ); // Does nothing unless the job is still queued.
+			}
 			return;
 		}
 
-		$job = self::get_job( (int) $job_id );
-		if ( ! $job ) {
-			return;
-		}
-
-		self::execute_job( $job );
+		$start = time();
+		do {
+			$next = (int) $wpdb->get_var(
+				$wpdb->prepare( "SELECT id FROM %i WHERE status = 'queued' AND attempts < max_attempts ORDER BY id ASC LIMIT 1", $table )
+			);
+			$job  = $next ? self::get_job( $next ) : null;
+			if ( ! $job ) {
+				return;
+			}
+			self::execute_job( $job );
+		} while ( time() - $start < 30 );
 	}
 
 	/**
@@ -169,10 +179,23 @@ class ACBS_Job_Manager {
 		$table  = $wpdb->prefix . 'acbseo_jobs';
 		$cutoff = wp_date( 'Y-m-d H:i:s', time() - 15 * MINUTE_IN_SECONDS );
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'failed', error_message = 'Job timed out.' WHERE status = 'processing' AND started_at < %s AND attempts >= max_attempts", $cutoff ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'queued' WHERE status = 'processing' AND started_at < %s", $cutoff ) );
+		$wpdb->query( $wpdb->prepare( "UPDATE %i SET status = 'failed', error_message = 'Job timed out.' WHERE status = 'processing' AND started_at < %s AND attempts >= max_attempts", $table, $cutoff ) );
+		$wpdb->query( $wpdb->prepare( "UPDATE %i SET status = 'queued' WHERE status = 'processing' AND started_at < %s", $table, $cutoff ) );
+	}
+
+	/**
+	 * Delete finished jobs older than the given number of days.
+	 */
+	public static function cleanup_old_jobs( int $days ): void {
+		global $wpdb;
+
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM %i WHERE status IN ('completed','failed','cancelled') AND created_at < %s",
+				$wpdb->prefix . 'acbseo_jobs',
+				wp_date( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS )
+			)
+		);
 	}
 
 	/**
@@ -201,14 +224,13 @@ class ACBS_Job_Manager {
 		$table = $wpdb->prefix . 'acbseo_jobs';
 
 		// Atomic claim so two workers can never run the same job.
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$claimed = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'processing', attempts = attempts + 1, started_at = %s, progress = 5 WHERE id = %d AND status = 'queued'", current_time( 'mysql' ), $job_id ) );
+		$claimed = $wpdb->query( $wpdb->prepare( "UPDATE %i SET status = 'processing', attempts = attempts + 1, started_at = %s, progress = 5 WHERE id = %d AND status = 'queued'", $table, current_time( 'mysql' ), $job_id ) );
 		if ( 1 !== $claimed ) {
 			return false;
 		}
 
 		if ( function_exists( 'set_time_limit' ) ) {
-			set_time_limit( 600 );
+			set_time_limit( 600 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- AI generation in a background job can take minutes.
 		}
 
 		// Run as the user who queued the job (post author, usage logs, permissions).
@@ -265,15 +287,17 @@ class ACBS_Job_Manager {
 	/**
 	 * Non-blocking HTTP request to self REST endpoint to spawn job processing immediately.
 	 */
-	private static function trigger_async_spawn(): void {
+	private static function trigger_async_spawn( int $job_id ): void {
 		$url = rest_url( 'acbs/v1/jobs/process-spawn' );
 		wp_remote_post(
 			$url,
 			array(
 				'blocking'  => false,
 				'timeout'   => 1,
-				'sslverify' => false,
+				// Loopback to this site: follow core's own setting for local requests.
+				'sslverify' => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filter.
 				'headers'   => array( 'X-ACBSEO-Spawn' => self::spawn_token() ),
+				'body'      => array( 'job_id' => $job_id ),
 			)
 		);
 	}

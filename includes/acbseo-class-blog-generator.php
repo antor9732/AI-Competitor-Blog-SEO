@@ -11,6 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads and writes the plugin's own custom tables, which have no core API and must return live data.
+
 class ACBS_Blog_Generator {
 
 	/**
@@ -50,7 +52,8 @@ class ACBS_Blog_Generator {
 				'message' => $outline_res['message'] ?? 'Outline generation failed.',
 			);
 		}
-		$article_title = sanitize_text_field( (string) ( $outline_res['data']['title'] ?? '' ) );
+		$ai_title      = $outline_res['data']['title'] ?? '';
+		$article_title = is_string( $ai_title ) ? mb_substr( sanitize_text_field( $ai_title ), 0, 200 ) : '';
 		if ( '' === $article_title ) {
 			$article_title = 'The Masterclass Guide to ' . ucwords( $topic );
 		}
@@ -174,8 +177,7 @@ class ACBS_Blog_Generator {
 		global $wpdb;
 
 		$tbl_content = $wpdb->prefix . 'acbseo_competitor_content';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$rows = $wpdb->get_results( "SELECT title, content_snippet FROM {$tbl_content} ORDER BY id DESC LIMIT 10", ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT title, content_snippet FROM %i ORDER BY id DESC LIMIT 10', $tbl_content ), ARRAY_A );
 
 		$gaps = array( "Technical {$topic} tutorial", "Schema markup integration", "Comparison with top tools" );
 

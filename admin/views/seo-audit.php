@@ -23,19 +23,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<h2>Run Content Diagnostic</h2>
 		</div>
 		<form id="acbseo-seo-audit-form">
-			<div style="display:grid;grid-template-columns:2fr 1fr;gap:20px;">
+			<div class="acbseo-grid acbseo-grid-audit">
 				<div class="acbseo-form-group">
-					<label>Article Title / Heading</label>
+					<label for="seo-title">Article Title / Heading</label>
 					<input type="text" id="seo-title" class="acbseo-input" placeholder="Enter post title" required />
 				</div>
 				<div class="acbseo-form-group">
-					<label>Primary Keyword</label>
-					<input type="text" id="seo-kw" class="acbseo-input" placeholder="Primary target keyword" />
+					<label for="seo-kw">Primary Keyword</label>
+					<input type="text" id="seo-kw" class="acbseo-input" placeholder="Primary target keyword" maxlength="255" />
 				</div>
 			</div>
 
 			<div class="acbseo-form-group">
-				<label>Article HTML / Text Body</label>
+				<label for="seo-content">Article HTML / Text Body</label>
 				<textarea id="seo-content" class="acbseo-textarea" rows="10" placeholder="Paste article HTML or text here..." required></textarea>
 			</div>
 
@@ -47,7 +47,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<div class="acbseo-card-header">
 			<h2>Diagnostic Report</h2>
 		</div>
-		<div style="display:grid;grid-template-columns:200px 1fr;gap:24px;">
+		<div class="acbseo-grid acbseo-grid-report">
 			<div style="background:#0f172a;border:1px solid var(--acbseo-card-border);border-radius:12px;padding:24px;text-align:center;">
 				<div style="font-size:13px;color:var(--acbseo-text-muted);">ACBS SEO Score</div>
 				<div id="seo-score-display" style="font-size:42px;font-weight:800;color:var(--acbseo-success);margin:10px 0;">0 / 100</div>

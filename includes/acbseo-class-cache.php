@@ -11,6 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads and writes the plugin's own custom tables, which have no core API and must return live data.
+
 class ACBS_Cache {
 
 	public const CACHE_GROUP = 'acbseo_cache';
@@ -55,8 +57,14 @@ class ACBS_Cache {
 	 */
 	public static function flush_all(): void {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_acbseo_%' OR option_name LIKE '_transient_timeout_acbseo_%'" );
+		$wpdb->query(
+			$wpdb->prepare(
+				'DELETE FROM %i WHERE option_name LIKE %s OR option_name LIKE %s',
+				$wpdb->options,
+				$wpdb->esc_like( '_transient_acbseo_' ) . '%',
+				$wpdb->esc_like( '_transient_timeout_acbseo_' ) . '%'
+			)
+		);
 	}
 }
 

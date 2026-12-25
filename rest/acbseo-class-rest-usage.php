@@ -11,6 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads and writes the plugin's own custom tables, which have no core API and must return live data.
+
 class ACBS_REST_Usage extends ACBS_REST_Controller {
 
 	public function register_routes(): void {
@@ -29,13 +31,10 @@ class ACBS_REST_Usage extends ACBS_REST_Controller {
 		global $wpdb;
 
 		$table = $wpdb->prefix . 'acbseo_api_logs';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$rows = $wpdb->get_results( "SELECT * FROM {$table} ORDER BY id DESC LIMIT 50", ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY id DESC LIMIT 50', $table ), ARRAY_A );
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$total_tokens = (int) $wpdb->get_var( "SELECT SUM(total_tokens) FROM {$table}" );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$total_cost   = (float) $wpdb->get_var( "SELECT SUM(estimated_cost) FROM {$table}" );
+		$total_tokens = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT SUM(total_tokens) FROM %i', $table ) );
+		$total_cost   = (float) $wpdb->get_var( $wpdb->prepare( 'SELECT SUM(estimated_cost) FROM %i', $table ) );
 
 		return $this->success_response(
 			array(

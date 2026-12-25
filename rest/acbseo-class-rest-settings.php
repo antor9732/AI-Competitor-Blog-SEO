@@ -88,7 +88,7 @@ class ACBS_REST_Settings extends ACBS_REST_Controller {
 		$current  = ACBS_Settings::get_all();
 
 		// Preserve masked key if not modified.
-		if ( isset( $params['openai_api_key'] ) && str_contains( (string) $params['openai_api_key'], '••••' ) ) {
+		if ( is_string( $params['openai_api_key'] ?? null ) && str_contains( $params['openai_api_key'], '••••' ) ) {
 			$params['openai_api_key'] = $current['openai_api_key'];
 		}
 

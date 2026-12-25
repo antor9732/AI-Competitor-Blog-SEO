@@ -69,6 +69,8 @@ class ACBS_Settings {
 	 */
 	public static function update( array $new_settings ): bool {
 		$current  = self::get_all();
+		// Ignore nested or null values so a malformed request keeps the saved setting.
+		$new_settings = array_filter( $new_settings, 'is_scalar' );
 		$sanitized = self::sanitize( array_merge( $current, $new_settings ) );
 		return update_option( self::OPTION_NAME, $sanitized );
 	}
@@ -84,10 +86,10 @@ class ACBS_Settings {
 		$sanitized = array();
 
 		$sanitized['ai_mode']                         = in_array( $input['ai_mode'] ?? '', array( 'sandbox', 'premium' ), true ) ? $input['ai_mode'] : 'sandbox';
-		$sanitized['ai_provider']                     = sanitize_text_field( $input['ai_provider'] ?? 'openai' );
-		$sanitized['openai_api_key']                  = sanitize_text_field( trim( $input['openai_api_key'] ?? '' ) );
-		$sanitized['text_model']                      = sanitize_text_field( trim( $input['text_model'] ?? $defaults['text_model'] ) );
-		$sanitized['image_model']                     = sanitize_text_field( trim( $input['image_model'] ?? $defaults['image_model'] ) );
+		$sanitized['ai_provider']                     = 'openai';
+		$sanitized['openai_api_key']                  = sanitize_text_field( trim( (string) ( $input['openai_api_key'] ?? '' ) ) );
+		$sanitized['text_model']                      = mb_substr( sanitize_text_field( (string) ( $input['text_model'] ?? '' ) ), 0, 100 ) ?: $defaults['text_model'];
+		$sanitized['image_model']                     = mb_substr( sanitize_text_field( (string) ( $input['image_model'] ?? '' ) ), 0, 100 ) ?: $defaults['image_model'];
 		$sanitized['monthly_budget']                  = max( 0.0, floatval( $input['monthly_budget'] ?? 50.00 ) );
 		$sanitized['daily_generation_limit']          = max( 1, intval( $input['daily_generation_limit'] ?? 10 ) );
 		$sanitized['daily_image_limit']               = max( 1, intval( $input['daily_image_limit'] ?? 10 ) );

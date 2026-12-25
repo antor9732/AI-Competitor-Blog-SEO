@@ -159,6 +159,10 @@ class ACBS_DB {
 		if ( version_compare( $installed_ver, ACBS_DB_VERSION, '<' ) ) {
 			self::create_tables();
 			self::migrate_retired_models();
+			if ( '0.0.0' === $installed_ver ) {
+				// Network-activated sites never run the activation hook.
+				ACBS_Permissions::add_capabilities();
+			}
 		}
 	}
 
